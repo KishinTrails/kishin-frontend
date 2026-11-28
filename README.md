@@ -67,7 +67,7 @@ Start the development server with hot reload:
 npm run dev
 ```
 
-The app will be available at `http://localhost:5173`. Configure `VITE_API_BASE` in a `.env` file to point at your local or remote API (e.g. `VITE_API_BASE=http://localhost:8000`).
+The app will be available at `http://localhost:5173`. Configure `VITE_API_BASE` in a `.env` file to point at your local or remote API, `/api` included (e.g. `VITE_API_BASE=http://localhost:8000/api`).
 
 ### Build for Production
 
@@ -76,6 +76,11 @@ npm run build
 ```
 
 Production builds are output to the `dist/` directory.
+
+The web app is published inside kishin-api's image (`ghcr.io/kishintrails/kishin-trails`):
+kishin-api's release workflow builds this repository at the same tag with
+`VITE_API_BASE=/api` and serves the build from the API's own address. A kishin-api release
+`vX.Y.Z` needs the tag `vX.Y.Z` here first, with the same `version` in `package.json`.
 
 ### Preview Production Build
 
@@ -97,6 +102,12 @@ npm run preview
 ## API Integration
 
 This frontend consumes the [kishin-api](https://github.com/KishinTrails/kishin-api) REST API.
+The paths below follow `VITE_API_BASE`, which ends with `/api`: `/auth/login` is
+`https://<host>/api/auth/login`.
+
+### Configuration
+
+- **GET** `/config` - The server's default map centre, read by the map page after login
 
 ### Authentication
 
@@ -205,11 +216,14 @@ GitHub Actions workflow (`.github/workflows/ci.yml`) runs on every push and pull
 
 Configure via a `.env` file in the project root:
 
-- `VITE_API_BASE` — Base URL of the kishin-api backend (e.g. `http://localhost:8000`)
+- `VITE_API_BASE` — Base URL of the kishin-api backend's API, ending with `/api`
+  (e.g. `http://localhost:8000/api`, or `https://<host>/api` for the Android app). A path
+  (`/api`) when the build is served by the API itself.
 - `VITE_DEFAULT_CENTER_LAT`, `VITE_DEFAULT_CENTER_LON` — Where the map opens before a GPS
-  position is known, in degrees. Central Paris when either is missing or invalid. Vite writes
+  position is known, in degrees. Central Paris when either is missing or invalid. After login
+  the map page asks the server's centre from `/api/config` and uses it instead. Vite writes
   the values into the built JavaScript, so the built app contains them; `.env` itself is
-  git-ignored.
+  git-ignored. The build published in the image is made without them.
 - `BASE_URL` — App base path, used by the router in production deployments
 
 ## 🧪 Quality and Testing

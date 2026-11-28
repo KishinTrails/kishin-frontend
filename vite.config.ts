@@ -14,11 +14,13 @@ const MAP_HOSTS = ["https://tiles.openfreemap.org", "https://tile.openstreetmap.
  * - Styles allow inline: Ionic and MapLibre set `style` attributes.
  * - Requests go to the app, the API and the map servers only.
  *
- * @param apiBase - `VITE_API_BASE`, whose origin the app sends its requests to
+ * @param apiBase - `VITE_API_BASE`, whose origin the app sends its requests to. A path such as
+ *                  `/api` (the build the API serves itself) is on the page's own origin and adds
+ *                  nothing to `connect-src`.
  * @returns The policy, one directive after another
  */
 export function contentSecurityPolicy(apiBase: string): string {
-    const api = apiBase ? new URL(apiBase).origin : "";
+    const api = apiBase && !apiBase.startsWith("/") ? new URL(apiBase).origin : "";
     return [
         "default-src 'self'",
         "script-src 'self'",

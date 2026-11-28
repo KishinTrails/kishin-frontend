@@ -13,7 +13,7 @@ The frontend consumes the kishin-api REST API. Key integration points:
 - **Authentication**: `POST /auth/login` for the single account; the JWT is kept in
   localStorage (`authService.ts`). A 401 from a protected route deletes it and returns to the
   login page
-- **API prefixes**: `/auth`, `/poi`, `/trails`, `/noise`, `/athlete`, `/plan`
+- **API prefixes**: `/auth`, `/poi`, `/trails`, `/noise`, `/athlete`, `/plan`, `/config`, after `VITE_API_BASE`, which ends with `/api`
 - **Headers**: Include `Authorization: Bearer <token>` for protected routes
 
 ## Build & Test Commands

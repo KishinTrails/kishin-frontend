@@ -1,7 +1,8 @@
 /**
  * mapCenter.ts — Where the map opens before a GPS position is known: the settings
  * `VITE_DEFAULT_CENTER_LAT` and `VITE_DEFAULT_CENTER_LON` (in `.env`, read by Vite at build
- * time), or central Paris when either is missing or not a valid coordinate.
+ * time), or central Paris when either is missing or not a valid coordinate. The map page
+ * replaces it with the server's centre when `/config` answers (see `services/configService.ts`).
  * Does not own: following the GPS position (see `composables/useTrailTracker.ts`).
  */
 

@@ -381,6 +381,7 @@ import GpsTracker from '@/components/GpsTracker.vue';
 import PanelGroup from '@/components/PanelGroup.vue';
 import { randomColor } from '@/utils/color';
 import { MAP_CENTER } from '@/utils/mapCenter';
+import { fetchDefaultCenter } from '@/services/configService';
 import { isNarrowScreen } from '@/utils/screen';
 import { cellFromLatLng, cellToToken } from '@/utils/s2Utils';
 import type { PerlinConfig, TileGroup } from '@/types/perlinConfig';
@@ -401,10 +402,13 @@ const mapContainer = ref<HTMLElement | null>(null);
 const map = shallowRef<maplibregl.Map | undefined>(undefined);
 const marker = shallowRef<maplibregl.Marker | undefined>(undefined);
 
+// The build's centre, replaced by the server's (/config) once it answers.
+const defaultCenter = ref(MAP_CENTER);
+
 const fogCenter = computed(() =>
   lastPosition.value
     ? { lat: lastPosition.value.latitude, lng: lastPosition.value.longitude }
-    : MAP_CENTER
+    : defaultCenter.value
 );
 
 const showFog = ref(true);
@@ -508,7 +512,8 @@ const handleLogout = () => {
 let resizeListener: (() => void) | null = null;
 
 onMounted(async () => {
-  await loadExploredTiles();
+  const [, serverCenter] = await Promise.all([loadExploredTiles(), fetchDefaultCenter()]);
+  if (serverCenter) defaultCenter.value = serverCenter;
   initMap();
 });
 
@@ -527,7 +532,7 @@ const initMap = (): void => {
   map.value = new maplibregl.Map({
     container: mapContainer.value,
     style: STYLE_MAP[mapStyle.value],
-    center: [MAP_CENTER.lng, MAP_CENTER.lat],
+    center: [defaultCenter.value.lng, defaultCenter.value.lat],
     zoom: MAP_ZOOM,
   });
 
