@@ -1,6 +1,7 @@
 package io.kishintrails.app
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.annotation.RequiresApi
@@ -136,6 +137,11 @@ class TrailTrackerPlugin : Plugin() {
     fun stop(call: PluginCall) {
         val intent = Intent(context, TrailTrackerService::class.java)
         context.stopService(intent)
+        // The service saves the token so that Android can restart it during a run. After a
+        // stop it is not needed any more; the queued cells stay and go with the next start,
+        // which brings a token again.
+        context.getSharedPreferences(TrailTrackerService.PREFS, Context.MODE_PRIVATE)
+            .edit().remove(TrailTrackerService.KEY_TOKEN).apply()
         call.resolve()
     }
 
