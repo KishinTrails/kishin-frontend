@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * AppShell.vue — The frame of every page except the map and the login: a top bar with the logo,
- * the page tabs (Map, Athlete, Plan) and a logout link, an optional breadcrumb under it, and the
+ * the page tabs (Map, Athlete, Plan, Workout) and a logout link, an optional breadcrumb under it, and the
  * page's content. Below 640px wide the tabs move to a bar at the bottom of the screen and the top
  * bar shows the page title. Sets `.app-page` and the theme class of the map style on its root,
  * so the tokens of `theme/pages.css` apply to the page.
@@ -20,12 +20,12 @@ import {
   IonRefresherContent,
   type RefresherCustomEvent,
 } from '@ionic/vue';
-import { calendarOutline, logOutOutline, mapOutline, walkOutline } from 'ionicons/icons';
+import { barbellOutline, calendarOutline, logOutOutline, mapOutline, walkOutline } from 'ionicons/icons';
 import '@/theme/pages.css';
 import { loadMapStyle, styleToThemeClass } from '@/services/mapStyleService';
 
 /** The sections a page can belong to; the matching tab is highlighted. */
-export type Section = 'map' | 'athlete' | 'plan';
+export type Section = 'map' | 'athlete' | 'plan' | 'workout';
 
 /** One step of the breadcrumb; the last one has no link. */
 export interface Crumb {
@@ -62,6 +62,7 @@ const TABS: { section: Section, label: string, to: string, icon: string }[] = [
   { section: 'map', label: 'Map', to: '/map', icon: mapOutline },
   { section: 'athlete', label: 'Athlete', to: '/athlete', icon: walkOutline },
   { section: 'plan', label: 'Plan', to: '/plan', icon: calendarOutline },
+  { section: 'workout', label: 'Workout', to: '/workout', icon: barbellOutline },
 ];
 
 const theme = styleToThemeClass(loadMapStyle());

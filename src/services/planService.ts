@@ -34,6 +34,16 @@ export interface Completion {
     } | null;
 }
 
+/** The two parts of a cross-training. */
+export type HalfName = "RUN" | "UPPER_BODY";
+
+/** One half of a cross-training; `completed_at` is null while it is not done. */
+export interface TrainingHalf {
+    half: HalfName;
+    completed_at: string | null;
+    activity: Completion["activity"];
+}
+
 /** One training of a week. `is_tick` is true for cross-training, leg day and yoga. */
 export interface PlanTraining {
     id: number;
@@ -44,6 +54,10 @@ export interface PlanTraining {
     target_duration_sec: number | null;
     segments: PlanSegment[];
     completion: Completion | null;
+    /** The run and the upper body of a cross-training; empty for the other types. */
+    halves: TrainingHalf[];
+    /** The latest workout started for a cross-training or a leg day. */
+    workout: { id: number; routine_name: string; finished: boolean } | null;
 }
 
 /** What Garmin recorded as running in one plan week. */
@@ -139,14 +153,14 @@ export function fetchCandidates(trainingId: number): Promise<ActivitySummary[]> 
 }
 
 /**
- * Mark a training done: a run with an activity and an RPE, a tick item with neither.
+ * Mark a training done: a run with an activity and an RPE, leg day with an RPE, yoga with neither.
  *
  * @param trainingId - The training
- * @param run - The activity id and the RPE (1-10), for a run
+ * @param run - The activity id, for a run, and the RPE (1-10)
  * @returns The training with its completion
  * @throws PlanApiError 422 with the reason when the activity does not complete the run
  */
-export function completeTraining(trainingId: number, run?: { activity_id: string; rpe: number }): Promise<PlanTraining> {
+export function completeTraining(trainingId: number, run?: { activity_id?: string; rpe: number }): Promise<PlanTraining> {
     return request(`/trainings/${trainingId}/complete`, { method: "POST", body: run ?? {} });
 }
 
@@ -157,4 +171,30 @@ export function completeTraining(trainingId: number, run?: { activity_id: string
  */
 export async function uncompleteTraining(trainingId: number): Promise<void> {
     await request(`/trainings/${trainingId}/complete`, { method: "DELETE" });
+}
+
+/**
+ * Mark one half of a cross-training done. The second half completes the training.
+ *
+ * @param trainingId - The cross-training
+ * @param half - The half
+ * @param details - The Garmin activity of the run, when there is one, and the RPE (1-10) with the second half
+ * @returns The training with its halves
+ */
+export function completeHalf(
+    trainingId: number,
+    half: HalfName,
+    details: { activity_id?: string; rpe?: number } = {},
+): Promise<PlanTraining> {
+    return request(`/trainings/${trainingId}/halves/${half}`, { method: "POST", body: details });
+}
+
+/**
+ * Undo one half of a cross-training; the other half stays done.
+ *
+ * @param trainingId - The cross-training
+ * @param half - The half
+ */
+export async function uncompleteHalf(trainingId: number, half: HalfName): Promise<void> {
+    await request(`/trainings/${trainingId}/halves/${half}`, { method: "DELETE" });
 }

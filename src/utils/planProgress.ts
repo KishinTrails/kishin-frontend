@@ -17,6 +17,9 @@ import { addDays, longDate } from "@/utils/activityGrid";
  */
 export const phaseLabel = (phase: string): string => phase.charAt(0) + phase.slice(1).toLowerCase();
 
+/** The choice of a run the watch did not record, in place of an activity id. */
+export const MANUAL_RUN = "manual";
+
 /**
  * The word for a rating of perceived exertion.
  *
@@ -86,7 +89,25 @@ export const TRAINING_LABELS: Record<string, string> = {
  */
 export const trainingLabel = (type: string): string => TRAINING_LABELS[type] ?? type;
 
-/** Done and planned counts of one group of trainings. */
+/**
+ * How much of a training is done.
+ *
+ * @param training - The training
+ * @returns 1 when done, 0.5 for one half of a cross-training, else 0
+ */
+export const doneShare = (training: PlanTraining): number =>
+    training.completion ? 1 : training.halves.filter((half) => half.completed_at !== null).length / 2;
+
+/**
+ * The sum of `doneShare` over trainings.
+ *
+ * @param trainings - The trainings
+ * @returns For example 2.5
+ */
+export const doneCount = (trainings: PlanTraining[]): number =>
+    trainings.reduce((sum, training) => sum + doneShare(training), 0);
+
+/** Done and planned counts of one group of trainings; one half of a cross-training counts as 0.5. */
 export interface Count {
     label: string;
     done: number;
@@ -106,7 +127,7 @@ export function completionCounts(plan: PlanProgress, upToWeek?: number): Count[]
         .flatMap((week) => week.trainings);
     const count = (label: string, list: PlanTraining[]): Count => ({
         label,
-        done: list.filter((training) => training.completion !== null).length,
+        done: doneCount(list),
         planned: list.length,
     });
     const perType = Object.keys(TRAINING_LABELS)

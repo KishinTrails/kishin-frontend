@@ -9,7 +9,7 @@
  */
 import type { PlanWeek } from '@/services/planService';
 import { longDate } from '@/utils/activityGrid';
-import { longRunTarget, phaseLabel } from '@/utils/planProgress';
+import { doneCount, longRunTarget, phaseLabel } from '@/utils/planProgress';
 
 defineProps<{
   weeks: PlanWeek[]
@@ -41,14 +41,6 @@ const shortDate = (day: string): string => longDate(day).split(' ').slice(1, 3).
  * @returns `phase-base`, or `phase-other` for a phase without a colour of its own
  */
 const phaseClass = (phase: string): string => (PHASES.has(phase) ? `phase-${phase.toLowerCase()}` : 'phase-other');
-
-/**
- * The done count of a week.
- *
- * @param week - The week
- * @returns Trainings done
- */
-const doneCount = (week: PlanWeek): number => week.trainings.filter((training) => training.completion).length;
 </script>
 
 <template>
@@ -65,7 +57,7 @@ const doneCount = (week: PlanWeek): number => week.trainings.filter((training) =
           :class="{
             current: week.week_number === currentWeek,
             selected: week.week_number === selectedWeek,
-            missed: week.end < today && doneCount(week) < week.trainings.length,
+            missed: week.end < today && doneCount(week.trainings) < week.trainings.length,
           }"
           :aria-pressed="week.week_number === selectedWeek"
           @click="$emit('select', week.week_number)"
@@ -83,10 +75,10 @@ const doneCount = (week: PlanWeek): number => week.trainings.filter((training) =
           >
             <span
               class="bar-fill"
-              :style="{ width: week.trainings.length ? `${(100 * doneCount(week)) / week.trainings.length}%` : '0' }"
+              :style="{ width: week.trainings.length ? `${(100 * doneCount(week.trainings)) / week.trainings.length}%` : '0' }"
             />
           </span>
-          <span class="count">{{ doneCount(week) }}/{{ week.trainings.length }}</span>
+          <span class="count">{{ doneCount(week.trainings) }}/{{ week.trainings.length }}</span>
         </button>
       </li>
     </ol>

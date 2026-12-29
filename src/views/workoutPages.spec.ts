@@ -1,0 +1,289 @@
+import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { memoryStorage } from '@/__tests__/utils/memoryStorage';
+
+vi.mock('@/services/workoutService', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/services/workoutService')>();
+  return {
+    ...original,
+    fetchRoutines: vi.fn(), saveTarget: vi.fn(), fetchWorkouts: vi.fn(), fetchWorkout: vi.fn(), startWorkout: vi.fn(),
+    saveSet: vi.fn(), saveNote: vi.fn(), finishWorkout: vi.fn(), deleteWorkout: vi.fn(), fetchExercises: vi.fn(),
+    fetchExerciseHistory: vi.fn(),
+  };
+});
+vi.mock('@/services/planService', () => ({ fetchPlan: vi.fn() }));
+vi.mock('@/services/feedbackService', () => ({ notify: vi.fn() }));
+vi.mock('@/services/restAlarm', () => ({
+  unlockAudio: vi.fn(), playTones: vi.fn(), scheduleAlarm: vi.fn(async () => false), cancelAlarm: vi.fn(async () => undefined),
+}));
+vi.mock('@/services/mapStyleService', () => ({
+  loadMapStyle: () => 'standard',
+  styleToThemeClass: () => 'theme-standard',
+}));
+const route = vi.hoisted(() => ({ name: 'Workout', query: {} as Record<string, string>, params: {} as Record<string, string> }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push }) }));
+
+import * as service from '@/services/workoutService';
+import type { Exercise, Routine, Workout, WorkoutExercise, WorkoutSet, WorkoutSummary } from '@/services/workoutService';
+import { fetchPlan } from '@/services/planService';
+import { notify } from '@/services/feedbackService';
+import WorkoutPage from './WorkoutPage.vue';
+import WorkoutHistoryPage from './WorkoutHistoryPage.vue';
+import WorkoutDetailPage from './WorkoutDetailPage.vue';
+
+const mocked = vi.mocked(service);
+
+const stubs = {
+  IonPage: { template: '<div><slot /></div>' },
+  IonContent: { template: '<div><slot /></div>' },
+  'router-link': RouterLinkStub,
+};
+
+const exercise = (id: number, name: string, fields: Partial<Exercise> = {}): Exercise => ({
+  id, name, measure: 'REPS', load: 'WEIGHTED', per_dumbbell: false, one_sided: false, ...fields,
+});
+
+const set = (id: number, set_number: number, fields: Partial<WorkoutSet> = {}): WorkoutSet => ({
+  id, set_number, side: 'BOTH', target_amount: 10, target_weight_kg: 20, amount: null, weight_kg: null, ...fields,
+});
+
+const item = (id: number, of: Exercise, sets: WorkoutSet[]): WorkoutExercise => ({
+  id, position: id, exercise: of, rest_sec: 90, note: null, sets, last_date: null, last_note: null, last_sets: [],
+});
+
+const summary = (fields: Partial<WorkoutSummary> = {}): WorkoutSummary => ({
+  id: 1, routine_name: 'Example Upper Body', training_id: null, started_at: '2026-01-05T18:00:00', finished_at: null,
+  sets_done: 0, set_count: 4, ...fields,
+});
+
+/** A press of one set, a row of one set on each side, and assisted pull-ups of one set. */
+const workout = (fields: Partial<Workout> = {}): Workout => ({
+  ...summary(), body_weight_kg: 70, asks_rpe: false,
+  exercises: [
+    item(1, exercise(1, 'Example Press', { per_dumbbell: true }), [set(11, 1)]),
+    item(2, exercise(2, 'Example Row', { one_sided: true }), [set(21, 1, { side: 'LEFT' }), set(22, 1, { side: 'RIGHT' })]),
+    item(3, exercise(3, 'Example Pull-up', { load: 'ASSISTED' }), [set(31, 1, { target_amount: 8, target_weight_kg: -20 })]),
+  ],
+  ...fields,
+});
+
+const routine = (id: number, name: string, training_type: string): Routine => ({
+  id, name, training_type,
+  exercises: [{
+    position: 1, exercise: exercise(id, 'Example Press'), rest_sec: 90,
+    sets: [{ id: 50 + id, set_number: 1, target_amount: 10, target_weight_kg: 20 }],
+  }],
+});
+
+let mounted: VueWrapper[] = [];
+
+/** Mounts a page and waits for its data. */
+const open = async (page: unknown): Promise<VueWrapper> => {
+  const wrapper = mount(page as typeof WorkoutPage, { global: { stubs } });
+  mounted.push(wrapper);
+  await flushPromises();
+  return wrapper;
+};
+
+/** Types in a field and leaves it. */
+const type = async (wrapper: VueWrapper, label: string, text: string): Promise<void> => {
+  const input = wrapper.find(`input[aria-label="${label}"]`);
+  (input.element as HTMLInputElement).value = text;
+  await input.trigger('input');
+  await input.trigger('change');
+  await flushPromises();
+};
+
+beforeEach(() => {
+  vi.stubGlobal('localStorage', memoryStorage());
+  vi.resetAllMocks();
+  Object.assign(route, { name: 'Workout', query: {}, params: {} });
+  mocked.fetchWorkouts.mockResolvedValue([summary()]);
+  mocked.fetchWorkout.mockImplementation(async () => workout());
+  mocked.fetchRoutines.mockResolvedValue([routine(1, 'Example Upper Body', 'CROSS_TRAINING'), routine(2, 'Example Lower Body', 'LEG_DAY')]);
+});
+
+afterEach(() => {
+  mounted.forEach((wrapper) => wrapper.unmount());
+  mounted = [];
+});
+
+describe('WorkoutPage without an open workout', () => {
+  beforeEach(() => {
+    mocked.fetchWorkouts.mockResolvedValue([summary({ finished_at: '2026-01-05T19:00:00' })]);
+  });
+
+  it('lists the routines and starts one', async () => {
+    mocked.startWorkout.mockResolvedValue(workout());
+    const wrapper = await open(WorkoutPage);
+    expect(wrapper.findAll('.routine-card h2').map((title) => title.text())).toEqual(['Example Upper Body', 'Example Lower Body']);
+    expect(wrapper.find('.targets').text()).toBe('10 × 20 kg');
+    await wrapper.find('.start').trigger('click');
+    await flushPromises();
+    expect(mocked.startWorkout).toHaveBeenCalledWith(1, undefined);
+    expect(wrapper.findAll('.exercise-card')).toHaveLength(3);
+  });
+
+  it('starts the workout of the training of the address, with its routines only', async () => {
+    route.query = { training: '7' };
+    vi.mocked(fetchPlan).mockResolvedValue({ weeks: [{ trainings: [{ id: 7, type: 'LEG_DAY' }] }] } as never);
+    mocked.startWorkout.mockResolvedValue(workout());
+    const wrapper = await open(WorkoutPage);
+    expect(wrapper.findAll('.routine-card h2').map((title) => title.text())).toEqual(['Example Lower Body']);
+    await wrapper.find('.start').trigger('click');
+    expect(mocked.startWorkout).toHaveBeenCalledWith(2, 7);
+  });
+
+  it('edits a target, and refuses what is not a number', async () => {
+    const wrapper = await open(WorkoutPage);
+    await wrapper.find('.routine-card .link-button').trigger('click');
+    await type(wrapper, 'Example Press, set 1, target weight in kg', '22,5');
+    expect(mocked.saveTarget).toHaveBeenCalledWith(51, 10, 22.5);
+    await type(wrapper, 'Example Press, set 1, target repetitions', '');
+    expect(mocked.saveTarget).toHaveBeenCalledTimes(1);
+  });
+
+  it('says how to import a routine when there is none', async () => {
+    mocked.fetchRoutines.mockResolvedValue([]);
+    expect((await open(WorkoutPage)).text()).toContain('kishin routine import');
+  });
+});
+
+describe('WorkoutPage with an open workout', () => {
+  it('saves each number, and starts the rest when the set is complete', async () => {
+    const wrapper = await open(WorkoutPage);
+    await type(wrapper, 'Set 1, repetitions', '9');
+    expect(mocked.saveSet).toHaveBeenLastCalledWith(11, { amount: 9 });
+    expect(wrapper.find('.rest-bar').exists()).toBe(false);
+    await type(wrapper, 'Set 1, weight in kg', '22,5');
+    expect(mocked.saveSet).toHaveBeenLastCalledWith(11, { weight_kg: 22.5 });
+    expect(wrapper.find('.rest-bar').text()).toContain('1:30');
+    expect(wrapper.find('.rest-bar').text()).toContain('next: Example Row, set 1, left');
+    expect(wrapper.find('.subtitle').text()).toContain('1/4 sets');
+    await wrapper.find('.rest-bar button').trigger('click');
+    expect(wrapper.find('.rest-bar').exists()).toBe(false);
+  });
+
+  it('enters the target with one tap, and rests after the second side only', async () => {
+    const wrapper = await open(WorkoutPage);
+    const buttons = wrapper.findAll('.exercise-card')[1]!.findAll('.as-target');
+    await buttons[0]!.trigger('click');
+    await flushPromises();
+    expect(mocked.saveSet.mock.calls).toEqual([[21, { weight_kg: 20 }], [21, { amount: 10 }]]);
+    expect(wrapper.find('.rest-bar').exists()).toBe(false);
+    await buttons[1]!.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.rest-bar').exists()).toBe(true);
+  });
+
+  it('stores assistance as a negative weight and shows the total', async () => {
+    const wrapper = await open(WorkoutPage);
+    const card = wrapper.findAll('.exercise-card')[2]!;
+    expect(card.find('.set-target').text()).toContain('8 × −20 kg');
+    expect(card.find('.set-target').text()).toContain('total 50 kg');
+    await type(wrapper, 'Set 1, assistance in kg', '15');
+    expect(mocked.saveSet).toHaveBeenLastCalledWith(31, { weight_kg: -15 });
+    expect(card.find('.set-title').text()).toContain('total 55 kg');
+  });
+
+  it('marks a wrong number and does not save it', async () => {
+    const wrapper = await open(WorkoutPage);
+    await type(wrapper, 'Set 1, repetitions', 'ten');
+    expect(mocked.saveSet).not.toHaveBeenCalled();
+    expect(wrapper.find('input[aria-label="Set 1, repetitions"]').attributes('aria-invalid')).toBe('true');
+  });
+
+  it('keeps numbers entered without network, shows them after reopening, and sends them later', async () => {
+    const first = await open(WorkoutPage);
+    mocked.saveSet.mockRejectedValue(new TypeError('Failed to fetch'));
+    await type(first, 'Set 1, repetitions', '9');
+    expect(first.find('.notice').text()).toContain('1 change is kept on this device');
+    first.unmount();
+    mounted = [];
+
+    mocked.fetchWorkouts.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const second = await open(WorkoutPage);
+    expect((second.find('input[aria-label="Set 1, repetitions"]').element as HTMLInputElement).value).toBe('9');
+
+    mocked.saveSet.mockResolvedValue({} as never);
+    window.dispatchEvent(new Event('online'));
+    await flushPromises();
+    expect(mocked.saveSet).toHaveBeenLastCalledWith(11, { amount: 9 });
+    expect(second.find('.notice').exists()).toBe(false);
+  });
+
+  it('finishes with the RPE when a training is completed', async () => {
+    mocked.fetchWorkout.mockImplementation(async () => workout({
+      asks_rpe: true, exercises: [item(1, exercise(1, 'Example Press'), [set(11, 1, { amount: 10, weight_kg: 20 }), set(12, 2)])],
+      set_count: 2,
+    }));
+    mocked.finishWorkout.mockResolvedValue({ workout: workout({ id: 1 }), targets_raised: 1 });
+    const wrapper = await open(WorkoutPage);
+    await wrapper.find('.begin-finish').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.finish').text()).toContain('1 set is not entered');
+    expect(wrapper.find('.confirm-finish').attributes('disabled')).toBeDefined();
+    await wrapper.find('input[type=range]').setValue('7');
+    await wrapper.find('.confirm-finish').trigger('click');
+    await flushPromises();
+    expect(mocked.finishWorkout).toHaveBeenCalledWith(1, 7);
+    expect(notify).toHaveBeenCalledWith('Workout finished, 1 target raised.');
+    expect(push).toHaveBeenCalledWith('/workout/history/1');
+  });
+
+  it('does not finish while a number is not sent', async () => {
+    const wrapper = await open(WorkoutPage);
+    mocked.saveSet.mockRejectedValue(new TypeError('Failed to fetch'));
+    await wrapper.find('.as-target').trigger('click');
+    await flushPromises();
+    await wrapper.find('.begin-finish').trigger('click');
+    await flushPromises();
+    await wrapper.find('.confirm-finish').trigger('click');
+    await flushPromises();
+    expect(mocked.finishWorkout).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith('The server cannot be reached.', 'error');
+  });
+
+  it('deletes after a confirmation', async () => {
+    const wrapper = await open(WorkoutPage);
+    await wrapper.find('.delete').trigger('click');
+    expect(mocked.deleteWorkout).not.toHaveBeenCalled();
+    await wrapper.find('.confirm-delete').trigger('click');
+    await flushPromises();
+    expect(mocked.deleteWorkout).toHaveBeenCalledWith(1);
+    expect(wrapper.findAll('.routine-card')).toHaveLength(2);
+  });
+});
+
+describe('workout history', () => {
+  const session = (day: number, volume: number) => ({
+    workout_id: day, started_at: `2026-01-0${day}T12:00:00`, volume, best_weight_kg: 20, note: null, sets: [],
+  });
+
+  it('shows the finished workouts and the charts of an exercise', async () => {
+    mocked.fetchWorkouts.mockResolvedValue([summary({ id: 2 }), summary({ id: 1, finished_at: '2026-01-05T19:00:00', sets_done: 3 })]);
+    mocked.fetchExercises.mockResolvedValue([exercise(1, 'Example Press')]);
+    mocked.fetchExerciseHistory.mockResolvedValue({ exercise: exercise(1, 'Example Press'), sessions: [session(5, 200), session(7, 225)] });
+    const wrapper = await open(WorkoutHistoryPage);
+    const rows = wrapper.findAll('ol li');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.text()).toContain('3/4 sets');
+    expect(wrapper.findAll('.line-chart h2').map((title) => title.text())).toEqual([
+      'Volume per workout (repetitions × kg)', 'Heaviest weight per workout',
+    ]);
+  });
+
+  it('shows one workout with its targets and results', async () => {
+    Object.assign(route, { name: 'WorkoutDetail', params: { id: '1' } });
+    const done = workout({ finished_at: '2026-01-05T18:50:00' });
+    done.exercises[0]!.sets[0] = set(11, 1, { amount: 9, weight_kg: 22.5 });
+    done.exercises[0]!.note = 'Example note';
+    mocked.fetchWorkout.mockResolvedValue(done);
+    const wrapper = await open(WorkoutDetailPage);
+    expect(mocked.fetchWorkout).toHaveBeenCalledWith(1);
+    expect(wrapper.text()).toContain('50 min');
+    expect(wrapper.find('tbody tr').findAll('td').map((cell) => cell.text())).toEqual(['1', '10 × 20 kg', '9 × 22.5 kg']);
+    expect(wrapper.find('.note').text()).toContain('Example note');
+  });
+});

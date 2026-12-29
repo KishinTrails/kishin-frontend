@@ -3,8 +3,8 @@
  * TrainingCard.vue — One training of a plan week and its completion.
  * A run shows its target and, once done, the Garmin activity and RPE that completed it. "Done…"
  * opens a form, as wide as the row of cards, listing the week's unlinked running activities as
- * choices and an RPE slider (1–10, unset until moved). A tick item (cross-training, leg day,
- * yoga) is one button: a tap anywhere on the card ticks or unticks it.
+ * choices and an RPE slider (1–10, unset until moved). Yoga is one button: a tap anywhere on the
+ * card ticks or unticks it. Cross-training and leg day are shown by `GymTraining.vue`.
  * A done training gets a tinted card and a round seal (済 in the ukiyo-e theme, ✓ in the standard
  * one), stamped with a short animation when it becomes done while the card is shown.
  * Server refusals (for example a run too short) are shown as returned, under the card and in a
@@ -22,7 +22,10 @@ import {
 } from '@/services/planService';
 import { notify } from '@/services/feedbackService';
 import { formatDateTime, formatDuration } from '@/utils/athleteFormat';
-import { rpeWord, trainingLabel } from '@/utils/planProgress';
+import { trainingLabel } from '@/utils/planProgress';
+import GymTraining from './GymTraining.vue';
+import RpeSlider from './RpeSlider.vue';
+import RunPicker from './RunPicker.vue';
 
 const props = defineProps<{
   training: PlanTraining
@@ -32,8 +35,8 @@ const emit = defineEmits<{
   (event: 'changed'): void
 }>();
 
-/** Where the slider sits before it is moved; the value only counts once it is moved. */
-const RPE_START = 5;
+/** The trainings done at the gym, shown by `GymTraining`. */
+const GYM_TYPES = new Set(['CROSS_TRAINING', 'LEG_DAY']);
 
 const formOpen = ref(false);
 const candidates = ref<ActivitySummary[]>([]);
@@ -46,6 +49,7 @@ const stamped = ref(false);
 
 const done = computed(() => props.training.completion !== null);
 const label = computed(() => trainingLabel(props.training.type));
+const gym = computed(() => GYM_TYPES.has(props.training.type));
 
 // The seal is stamped when the training becomes done, not when a done card first appears.
 watch(done, (isDone, wasDone) => {
@@ -60,27 +64,6 @@ const target = computed(() => {
   if (segment && segment.rpe_min !== null && segment.rpe_max !== null) parts.push(`RPE ${segment.rpe_min}–${segment.rpe_max}`);
   return parts.join(' · ');
 });
-
-/**
- * First line of a candidate: when, and its name.
- *
- * @param activity - The activity
- * @returns Date and time, then the name or the sport
- */
-const candidateTitle = (activity: ActivitySummary): string =>
-  [formatDateTime(activity.start_time), activity.name ?? activity.sport ?? ''].filter(Boolean).join(' · ');
-
-/**
- * Second line of a candidate: distance and moving time.
- *
- * @param activity - The activity
- * @returns For example `12.40 km · 1:08:20`
- */
-const candidateFigures = (activity: ActivitySummary): string =>
-  [
-    activity.distance_km === null ? '' : `${activity.distance_km.toFixed(2)} km`,
-    formatDuration(activity.moving_sec),
-  ].filter(Boolean).join(' · ');
 
 /**
  * Runs a request, keeping the error text the server gave.
@@ -117,15 +100,6 @@ async function openForm(): Promise<void> {
   candidatesLoaded.value = true;
 }
 
-/**
- * Takes the slider's value once the user moves it.
- *
- * @param event - The `input` event of the range input
- */
-function onRpeInput(event: Event): void {
-  rpe.value = Number((event.target as HTMLInputElement).value);
-}
-
 /** Sends the run's completion. */
 async function submitRun(): Promise<void> {
   if (!selectedActivity.value || rpe.value === null) return;
@@ -158,7 +132,7 @@ async function undo(): Promise<void> {
 <template>
   <article
     class="training-card"
-    :class="{ done, open: formOpen, tick: training.is_tick }"
+    :class="{ done, open: formOpen, tick: training.is_tick && !gym }"
   >
     <span
       v-if="done"
@@ -170,8 +144,15 @@ async function undo(): Promise<void> {
       <span class="seal-check">✓</span>
     </span>
 
+    <GymTraining
+      v-if="gym"
+      v-model:open="formOpen"
+      :training="training"
+      @changed="emit('changed')"
+    />
+
     <button
-      v-if="training.is_tick"
+      v-else-if="training.is_tick"
       type="button"
       class="tick-toggle"
       :aria-pressed="done"
@@ -233,51 +214,13 @@ async function undo(): Promise<void> {
         v-else
         @submit.prevent="submitRun"
       >
-        <fieldset class="candidates">
-          <legend>Which run?</legend>
-          <p
-            v-if="!candidatesLoaded"
-            class="hint"
-          >
-            Loading this week's runs…
-          </p>
-          <p
-            v-else-if="!candidates.length"
-            class="hint"
-          >
-            No running activity this week.
-          </p>
-          <label
-            v-for="activity in candidates"
-            :key="activity.activity_id"
-            class="candidate"
-            :class="{ selected: selectedActivity === activity.activity_id }"
-          >
-            <input
-              v-model="selectedActivity"
-              type="radio"
-              :name="`candidate-${training.id}`"
-              :value="activity.activity_id"
-            >
-            <span class="candidate-title">{{ candidateTitle(activity) }}</span>
-            <span class="candidate-figures">{{ candidateFigures(activity) }}</span>
-          </label>
-        </fieldset>
+        <RunPicker
+          v-model="selectedActivity"
+          :candidates="candidates"
+          :loaded="candidatesLoaded"
+        />
 
-        <label class="rpe">
-          <span class="rpe-label">How hard was it? (RPE)</span>
-          <input
-            type="range"
-            min="1"
-            max="10"
-            step="1"
-            :value="rpe ?? RPE_START"
-            :class="{ unset: rpe === null }"
-            :aria-valuetext="rpe === null ? 'Not set' : `${rpe}, ${rpeWord(rpe)}`"
-            @input="onRpeInput"
-          >
-          <output>{{ rpe === null ? 'Move the slider' : `RPE ${rpe} · ${rpeWord(rpe)}` }}</output>
-        </label>
+        <RpeSlider v-model="rpe" />
 
         <div class="form-buttons">
           <button
@@ -468,42 +411,6 @@ header {
   font-variant-numeric: tabular-nums;
 }
 
-/* Buttons */
-button {
-  font: inherit;
-}
-
-.primary-button {
-  margin-top: 8px;
-  padding: 6px 14px;
-  border: 1px solid var(--c-accent);
-  border-radius: 6px;
-  background: var(--c-accent);
-  color: var(--c-card-bg);
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.primary-button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.link-button {
-  padding: 4px 6px;
-  border: none;
-  background: none;
-  color: var(--c-muted);
-  font-size: 0.85rem;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.link-button:hover {
-  color: var(--c-text);
-}
-
 /* Completion form */
 form {
   display: flex;
@@ -512,139 +419,12 @@ form {
   margin-top: 10px;
 }
 
-.candidates {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: none;
-}
-
-legend,
-.rpe-label {
-  margin-bottom: 4px;
-  padding: 0;
-  color: var(--c-muted);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-.hint {
-  margin: 0;
-  color: var(--c-muted);
-  font-size: 0.9rem;
-}
-
-.candidate {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--c-border);
-  border-radius: 6px;
-  color: var(--c-text);
-  cursor: pointer;
-  transition: border-color 0.15s, background-color 0.15s;
-}
-
-.candidate:hover {
-  border-color: var(--c-accent);
-}
-
-.candidate.selected {
-  border: 2px solid var(--c-accent);
-  padding: 7px 9px;
-  background: color-mix(in srgb, var(--c-accent) 10%, transparent);
-}
-
-.candidate input {
-  grid-row: 1 / 3;
-  align-self: center;
-  margin: 0;
-  accent-color: var(--c-accent);
-}
-
-.candidate-title {
-  overflow-wrap: anywhere;
-  font-weight: 600;
-}
-
-.candidate-figures {
-  color: var(--c-muted);
-  font-size: 0.85rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.rpe {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  column-gap: 12px;
-}
-
-.rpe-label {
-  grid-column: 1 / -1;
-}
-
-.rpe input {
-  width: 100%;
-  height: 8px;
-  margin: 0;
-  border-radius: 4px;
-  background: linear-gradient(to right, var(--c-accent), var(--c-accent-2));
-  appearance: none;
-  cursor: pointer;
-}
-
-.rpe input::-webkit-slider-thumb {
-  width: 22px;
-  height: 22px;
-  border: 3px solid var(--c-text);
-  border-radius: 50%;
-  background: var(--c-card-bg);
-  appearance: none;
-}
-
-.rpe input::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border: 3px solid var(--c-text);
-  border-radius: 50%;
-  background: var(--c-card-bg);
-}
-
-.rpe input.unset {
-  opacity: 0.45;
-}
-
-.rpe output {
-  min-width: 9em;
-  color: var(--c-text);
-  font-size: 0.9rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.form-buttons {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-}
-
-.form-buttons .primary-button {
-  margin-top: 0;
-}
-
 .error {
   margin: 6px 0 0;
-  color: var(--c-accent-2);
   font-size: 0.85rem;
 }
 
 @media (max-width: 640px) {
-  .primary-button,
   .tick-toggle {
     min-height: 44px;
   }

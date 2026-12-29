@@ -51,4 +51,8 @@
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- The end of a rest between two sets rings on time, also while the phone is locked.
+         SCHEDULE_EXACT_ALARM, which the local-notifications plugin declares, is refused by
+         default from Android 14 on. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 </manifest>

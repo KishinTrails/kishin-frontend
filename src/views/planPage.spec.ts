@@ -27,6 +27,7 @@ const stubs = {
 const training = (id: number, type: string, done: boolean, km: number | null = null): PlanTraining => ({
   id, position: id, type, is_tick: type === 'YOGA', target_distance_km: km, target_duration_sec: null, segments: [],
   completion: done ? { completed_at: '2026-01-05T18:00:00', rpe: null, activity: null } : null,
+  halves: [], workout: null,
 });
 
 const plan = (current_week: number): PlanProgress => ({

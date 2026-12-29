@@ -1,9 +1,9 @@
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/services/planService', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/services/planService')>();
-  return { ...original, fetchCandidates: vi.fn(), completeTraining: vi.fn(), uncompleteTraining: vi.fn() };
+  return { ...original, fetchCandidates: vi.fn(), completeTraining: vi.fn(), uncompleteTraining: vi.fn(), completeHalf: vi.fn(), uncompleteHalf: vi.fn() };
 });
 
 vi.mock('@/services/feedbackService', () => ({ notify: vi.fn() }));
@@ -26,11 +26,13 @@ const run = (done = false): PlanTraining => ({
       activity: { activity_id: '1002', name: 'Example Long Run', start_time: '2026-01-04T09:00:00', distance_km: 14, moving_sec: 5700 },
     }
     : null,
+  halves: [], workout: null,
 });
 
 const tick = (done = false): PlanTraining => ({
-  id: 3, position: 3, type: 'LEG_DAY', is_tick: true, target_distance_km: null, target_duration_sec: null,
+  id: 3, position: 3, type: 'YOGA', is_tick: true, target_distance_km: null, target_duration_sec: null,
   segments: [], completion: done ? { completed_at: '2026-01-05T18:00:00', rpe: null, activity: null } : null,
+  halves: [], workout: null,
 });
 
 const candidate = {
@@ -135,14 +137,103 @@ describe('TrainingCard', () => {
     await flushPromises();
     expect(mocked.completeTraining).toHaveBeenCalledWith(3);
     expect(unticked.emitted('changed')).toHaveLength(1);
-    expect(notified).toHaveBeenLastCalledWith('Leg day ticked.');
+    expect(notified).toHaveBeenLastCalledWith('Yoga ticked.');
 
     const ticked = mount(TrainingCard, { props: { training: tick(true) } });
     expect(ticked.find('.tick-toggle').attributes('aria-pressed')).toBe('true');
     await ticked.find('.tick-toggle').trigger('click');
     await flushPromises();
     expect(mocked.uncompleteTraining).toHaveBeenCalledWith(3);
-    expect(notified).toHaveBeenLastCalledWith('Leg day unticked.');
+    expect(notified).toHaveBeenLastCalledWith('Yoga unticked.');
+  });
+});
+
+describe('TrainingCard at the gym', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const legs = (fields: Partial<PlanTraining> = {}): PlanTraining => ({ ...tick(), id: 4, type: 'LEG_DAY', ...fields });
+
+  const cross = (runDone: boolean, upperDone: boolean, fields: Partial<PlanTraining> = {}): PlanTraining => ({
+    ...tick(runDone && upperDone), id: 5, type: 'CROSS_TRAINING',
+    halves: [
+      { half: 'RUN', completed_at: runDone ? '2026-01-05T18:00:00' : null, activity: null },
+      { half: 'UPPER_BODY', completed_at: upperDone ? '2026-01-05T18:00:00' : null, activity: null },
+    ],
+    ...fields,
+  });
+
+  const card = (training: PlanTraining) =>
+    mount(TrainingCard, { props: { training }, global: { stubs: { 'router-link': RouterLinkStub } } });
+
+  it('asks for the RPE of a leg day ticked by hand', async () => {
+    mocked.completeTraining.mockResolvedValue(legs());
+    const wrapper = card(legs());
+    await wrapper.find('.part button').trigger('click');
+    const save = wrapper.find('button[type=submit]');
+    expect(save.attributes('disabled')).toBeDefined();
+    await wrapper.find('input[type=range]').setValue('7');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+    expect(mocked.completeTraining).toHaveBeenCalledWith(4, { rpe: 7 });
+    expect(wrapper.emitted('changed')).toHaveLength(1);
+  });
+
+  it('marks the upper body done at once while the run is left', async () => {
+    mocked.completeHalf.mockResolvedValue(cross(false, true));
+    const wrapper = card(cross(false, false));
+    expect(wrapper.findAll('.part-label').map((label) => label.text())).toEqual(['Run', 'Upper body']);
+    await wrapper.findAll('.part button')[1]!.trigger('click');
+    await flushPromises();
+    expect(mocked.completeHalf).toHaveBeenCalledWith(5, 'UPPER_BODY', {});
+    expect(wrapper.find('form').exists()).toBe(false);
+  });
+
+  it('links a treadmill run without showing its distance, and asks for the RPE last', async () => {
+    mocked.fetchCandidates.mockResolvedValue([candidate]);
+    mocked.completeHalf.mockResolvedValue(cross(true, true));
+    const wrapper = card(cross(false, true));
+    await wrapper.findAll('.part button')[0]!.trigger('click');
+    await flushPromises();
+    expect(wrapper.classes()).toContain('open');
+    expect(wrapper.find('.candidate-figures').text()).toBe('1:35:00');
+    await wrapper.findAll('input[type=radio]')[0]!.setValue();
+    expect(wrapper.find('button[type=submit]').attributes('disabled')).toBeDefined();
+    await wrapper.find('input[type=range]').setValue('6');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+    expect(mocked.completeHalf).toHaveBeenCalledWith(5, 'RUN', { activity_id: '1002', rpe: 6 });
+  });
+
+  it('marks a run done that the watch did not record, without an RPE while the upper body is left', async () => {
+    mocked.fetchCandidates.mockResolvedValue([]);
+    mocked.completeHalf.mockResolvedValue(cross(true, false));
+    const wrapper = card(cross(false, false));
+    await wrapper.findAll('.part button')[0]!.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('input[type=range]').exists()).toBe(false);
+    await wrapper.find('input[type=radio]').setValue();
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+    expect(mocked.completeHalf).toHaveBeenCalledWith(5, 'RUN', {});
+  });
+
+  it('undoes one half', async () => {
+    mocked.uncompleteHalf.mockResolvedValue();
+    const wrapper = card(cross(true, true));
+    expect(wrapper.classes()).toContain('done');
+    await wrapper.findAll('.part button')[0]!.trigger('click');
+    await flushPromises();
+    expect(mocked.uncompleteHalf).toHaveBeenCalledWith(5, 'RUN');
+    expect(wrapper.emitted('changed')).toHaveLength(1);
+  });
+
+  it('links to the workout: start, continue, see', () => {
+    const link = (training: PlanTraining) => card(training).findComponent(RouterLinkStub);
+    expect(link(legs()).props('to')).toBe('/workout?training=4');
+    expect(link(legs({ workout: { id: 9, routine_name: 'Example', finished: false } })).props('to')).toBe('/workout');
+    const done = cross(false, true, { workout: { id: 9, routine_name: 'Example', finished: true } });
+    expect(link(done).props('to')).toBe('/workout/history/9');
+    expect(link(cross(false, true)).exists()).toBe(false);
   });
 });
 

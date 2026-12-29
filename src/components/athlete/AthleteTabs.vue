@@ -6,6 +6,8 @@
  * Does not own: the pages' data.
  */
 
+import SubTabs from '@/components/SubTabs.vue';
+
 /** The athlete sub-pages. */
 export type AthleteTab = 'overview' | 'body' | 'activities';
 
@@ -21,50 +23,10 @@ const TABS: { tab: AthleteTab, label: string, to: string }[] = [
 </script>
 
 <template>
-  <nav
+  <SubTabs
     class="athlete-tabs"
-    aria-label="Athlete"
-  >
-    <router-link
-      v-for="item in TABS"
-      :key="item.tab"
-      :to="item.to"
-      class="athlete-tab"
-      :class="{ active: item.tab === active }"
-      :aria-current="item.tab === active ? 'page' : undefined"
-    >
-      {{ item.label }}
-    </router-link>
-  </nav>
+    label="Athlete"
+    :tabs="TABS"
+    :active="active"
+  />
 </template>
-
-<style scoped>
-.athlete-tabs {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  padding: 0 16px;
-  overflow-x: auto;
-  background: var(--c-bar-bg);
-  border-bottom: 1px solid var(--c-bar-border);
-}
-
-.athlete-tab {
-  padding: 10px 14px 8px;
-  border-bottom: 3px solid transparent;
-  color: var(--c-bar-muted);
-  font-size: 0.9rem;
-  font-weight: 500;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.athlete-tab:hover {
-  color: var(--c-bar-text);
-}
-
-.athlete-tab.active {
-  border-bottom-color: var(--c-bar-active);
-  color: var(--c-bar-text);
-}
-</style>

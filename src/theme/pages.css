@@ -58,6 +58,57 @@
   border-radius: 8px;
 }
 
+.app-page .primary-button {
+  margin-top: 8px;
+  padding: 6px 14px;
+  border: 1px solid var(--c-accent);
+  border-radius: 6px;
+  background: var(--c-accent);
+  color: var(--c-card-bg);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.app-page .primary-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.app-page .link-button {
+  padding: 4px 6px;
+  border: none;
+  background: none;
+  color: var(--c-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.app-page .link-button:hover {
+  color: var(--c-text);
+}
+
+.app-page .form-buttons {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-page .form-buttons .primary-button {
+  margin-top: 0;
+}
+
+@media (max-width: 640px) {
+  .app-page .primary-button {
+    min-height: 44px;
+  }
+}
+
 /* Toasts (services/feedbackService.ts) are drawn outside the page, so they carry their own colours. */
 ion-toast.kishin-toast {
   --background: #1A2B4D;

@@ -35,7 +35,7 @@ describe('AppShell', () => {
     expect(active.map((tab) => tab.text())).toEqual(['Plan', 'Plan']);
     expect(active.every((tab) => tab.attributes('aria-current') === 'page')).toBe(true);
     const targets = wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'));
-    expect(targets).toEqual(expect.arrayContaining(['/map', '/athlete', '/plan', '/logout']));
+    expect(targets).toEqual(expect.arrayContaining(['/map', '/athlete', '/plan', '/workout', '/logout']));
   });
 
   it('shows the breadcrumb, with a link on every step but the last', () => {

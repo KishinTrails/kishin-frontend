@@ -186,6 +186,7 @@
  * - the list of all weeks.
  * Does not own: importing plans (`kishin plan import` on the server) or Willpower.
  */
+import { onIonViewWillEnter } from '@ionic/vue';
 import { computed, onMounted, ref } from 'vue';
 import AppShell from '@/components/AppShell.vue';
 import LineChart from '@/components/athlete/LineChart.vue';
@@ -335,6 +336,11 @@ async function reload(): Promise<void> {
 onMounted(async () => {
   await reload();
   selectedWeek.value = clampedCurrent.value;
+});
+
+// Ionic keeps the page while another one is open: a workout may have completed a training since.
+onIonViewWillEnter(() => {
+  if (plan.value) void reload();
 });
 </script>
 

@@ -14,6 +14,9 @@ import AthleteActivitiesPage from "../views/AthleteActivitiesPage.vue";
 import AthleteBodyPage from "../views/AthleteBodyPage.vue";
 import ActivityPage from "../views/ActivityPage.vue";
 import PlanPage from "../views/PlanPage.vue";
+import WorkoutPage from "../views/WorkoutPage.vue";
+import WorkoutHistoryPage from "../views/WorkoutHistoryPage.vue";
+import WorkoutDetailPage from "../views/WorkoutDetailPage.vue";
 import { isAuthenticated, logout, setUnauthorizedHandler } from "@/services/authService";
 
 /**
@@ -73,6 +76,24 @@ const routes: Array<RouteRecordRaw> = [
         path: "/plan",
         name: "Plan",
         component: PlanPage,
+        meta: { requiresAuth: true },
+    },
+    {
+        path: "/workout",
+        name: "Workout",
+        component: WorkoutPage,
+        meta: { requiresAuth: true },
+    },
+    {
+        path: "/workout/history",
+        name: "WorkoutHistory",
+        component: WorkoutHistoryPage,
+        meta: { requiresAuth: true },
+    },
+    {
+        path: "/workout/history/:id",
+        name: "WorkoutDetail",
+        component: WorkoutDetailPage,
         meta: { requiresAuth: true },
     },
 ];

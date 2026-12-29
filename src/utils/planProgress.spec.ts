@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { PlanProgress, PlanTraining, PlanWeek } from "@/services/planService";
 import {
-    completionCounts, longRunTarget, rpeWord, trainingLabel, weekLeft, weeklySeries, weekRange,
+    completionCounts, doneCount, longRunTarget, rpeWord, trainingLabel, weekLeft, weeklySeries, weekRange,
 } from "./planProgress";
 
 let nextId = 1;
@@ -11,6 +11,7 @@ const training = (
 ): PlanTraining => ({
     id: nextId++, position: 1, type, is_tick: !type.endsWith("RUN"), target_distance_km, target_duration_sec,
     segments: [], completion: done ? { completed_at: "2026-01-05T18:00:00", rpe: null, activity: null } : null,
+    halves: [], workout: null,
 });
 
 const week = (week_number: number, longRunKm: number, done: boolean[], running: PlanWeek["running"]): PlanWeek => ({
@@ -46,6 +47,18 @@ describe("planProgress", () => {
             { label: "Yoga", done: 1, planned: 3 },
         ]);
         expect(completionCounts(plan, 1)[0]).toEqual({ label: "All trainings", done: 2, planned: 3 });
+    });
+
+    it("counts one half of a cross-training as 0.5", () => {
+        const cross: PlanTraining = {
+            ...training("CROSS_TRAINING", false),
+            halves: [
+                { half: "RUN", completed_at: "2026-01-05T18:00:00", activity: null },
+                { half: "UPPER_BODY", completed_at: null, activity: null },
+            ],
+        };
+        expect(doneCount([cross, training("LEG_DAY", true), training("YOGA", false)])).toBe(1.5);
+        expect(doneCount([{ ...cross, completion: training("YOGA", true).completion }])).toBe(1);
     });
 
     it("builds the weekly series up to the current week", () => {

@@ -116,6 +116,13 @@
               />
               Plan
             </router-link>
+            <router-link to="/workout">
+              <ion-icon
+                :icon="barbellOutline"
+                aria-hidden="true"
+              />
+              Workout
+            </router-link>
           </nav>
 
           <GpsTracker
@@ -363,7 +370,7 @@
 import { ref, shallowRef, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { IonPage, IonContent, IonIcon } from '@ionic/vue';
-import { calendarOutline, closeOutline, logOutOutline, walkOutline } from 'ionicons/icons';
+import { barbellOutline, calendarOutline, closeOutline, logOutOutline, walkOutline } from 'ionicons/icons';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { addTonerPatterns } from '@/styles/ukiyoeToner';
