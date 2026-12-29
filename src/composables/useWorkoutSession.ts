@@ -17,8 +17,10 @@ import {
     storedWorkout,
     storeWorkout,
     type EntryField,
+    type EntryValue,
 } from "@/services/workoutQueue";
 import {
+    addSet as requestSet,
     deleteWorkout,
     fetchWorkout,
     fetchWorkouts,
@@ -40,8 +42,10 @@ export interface WorkoutSession {
     load: () => Promise<void>;
     /** Start a workout, for the current week's training when no training is given. */
     start: (routineId: number, trainingId?: number) => Promise<void>;
-    /** Store a number of a set, or the note of an exercise, and try to send it. */
-    save: (field: EntryField, id: number, value: number | string | null) => Promise<void>;
+    /** Store a number of a set, whether it is skipped, or the note of an exercise, and try to send it. */
+    save: (field: EntryField, id: number, value: EntryValue) => Promise<void>;
+    /** Add a set to an exercise of the workout. Needs the network: the server gives the set its id. */
+    addSet: (workoutExerciseId: number) => Promise<void>;
     /** Send what is left, then finish; returns the finished workout and the number of raised targets. */
     finish: (rpe: number | null) => Promise<{ workout: Workout; targets_raised: number }>;
     /** Delete the open workout with its numbers. */
@@ -95,10 +99,19 @@ export function useWorkoutSession(): WorkoutSession {
         show(started);
     };
 
-    const save = async (field: EntryField, id: number, value: number | string | null): Promise<void> => {
+    const save = async (field: EntryField, id: number, value: EntryValue): Promise<void> => {
         enqueue({ field, id, value });
         if (workout.value) show(applyPending(workout.value));
         await sync();
+    };
+
+    const addSet = async (workoutExerciseId: number): Promise<void> => {
+        const added = await requestSet(workoutExerciseId);
+        const open = workout.value;
+        const item = open?.exercises.find((exercise) => exercise.id === workoutExerciseId);
+        if (!open || !item) return;
+        item.sets.push(...added);
+        show(open);
     };
 
     const finish = async (rpe: number | null): Promise<{ workout: Workout; targets_raised: number }> => {
@@ -125,5 +138,5 @@ export function useWorkoutSession(): WorkoutSession {
         clearInterval(interval);
     });
 
-    return { workout, pending, load, start, save, finish, remove };
+    return { workout, pending, load, start, save, addSet, finish, remove };
 }

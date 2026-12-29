@@ -7,7 +7,7 @@ vi.mock('@/services/workoutService', async (importOriginal) => {
   return {
     ...original,
     fetchRoutines: vi.fn(), saveTarget: vi.fn(), fetchWorkouts: vi.fn(), fetchWorkout: vi.fn(), startWorkout: vi.fn(),
-    saveSet: vi.fn(), saveNote: vi.fn(), finishWorkout: vi.fn(), deleteWorkout: vi.fn(), fetchExercises: vi.fn(),
+    saveSet: vi.fn(), addSet: vi.fn(), saveNote: vi.fn(), finishWorkout: vi.fn(), deleteWorkout: vi.fn(), fetchExercises: vi.fn(),
     fetchExerciseHistory: vi.fn(), fetchTotals: vi.fn(),
   };
 });
@@ -45,7 +45,7 @@ const exercise = (id: number, name: string, fields: Partial<Exercise> = {}): Exe
 });
 
 const set = (id: number, set_number: number, fields: Partial<WorkoutSet> = {}): WorkoutSet => ({
-  id, set_number, side: 'BOTH', target_amount: 10, target_weight_kg: 20, amount: null, weight_kg: null, ...fields,
+  id, set_number, side: 'BOTH', target_amount: 10, target_weight_kg: 20, amount: null, weight_kg: null, skipped: false, ...fields,
 });
 
 const item = (id: number, of: Exercise, sets: WorkoutSet[]): WorkoutExercise => ({
@@ -54,7 +54,7 @@ const item = (id: number, of: Exercise, sets: WorkoutSet[]): WorkoutExercise => 
 
 const summary = (fields: Partial<WorkoutSummary> = {}): WorkoutSummary => ({
   id: 1, routine_name: 'Example Upper Body', training_id: null, started_at: '2026-01-05T18:00:00', finished_at: null,
-  sets_done: 0, set_count: 4, total_weight_kg: 0, ...fields,
+  sets_done: 0, set_count: 4, sets_skipped: 0, total_weight_kg: 0, ...fields,
 });
 
 /** A press of one set, a row of one set on each side, and assisted pull-ups of one set. */
@@ -191,6 +191,64 @@ describe('WorkoutPage with an open workout', () => {
     await buttons[1]!.trigger('click');
     await flushPromises();
     expect(wrapper.find('.rest-bar').exists()).toBe(true);
+  });
+
+  it('skips the next set on both sides without a rest, and undoes it', async () => {
+    const wrapper = await open(WorkoutPage);
+    const card = wrapper.findAll('.exercise-card')[1]!;
+    expect(card.find('.skip-set').text()).toBe('Skip set 1');
+    await card.find('.skip-set').trigger('click');
+    await flushPromises();
+    expect(mocked.saveSet.mock.calls).toEqual([[21, { skipped: true }], [22, { skipped: true }]]);
+    expect(card.findAll('.skipped-text')).toHaveLength(2);
+    expect(card.find('.skip-set').exists()).toBe(false);
+    expect(card.classes()).toContain('done');
+    expect(wrapper.find('.rest-bar').exists()).toBe(false);
+    expect(wrapper.find('.subtitle').text()).toContain('0/2 sets · 2 skipped');
+    await card.find('.undo-skip').trigger('click');
+    await flushPromises();
+    expect(mocked.saveSet).toHaveBeenLastCalledWith(21, { skipped: false });
+    expect(card.findAll('.skipped-text')).toHaveLength(1);
+    expect(wrapper.find('.subtitle').text()).toContain('0/3 sets · 1 skipped');
+  });
+
+  it('keeps the side already entered when the set is skipped', async () => {
+    const wrapper = await open(WorkoutPage);
+    const card = wrapper.findAll('.exercise-card')[1]!;
+    await card.find('.as-target').trigger('click');
+    await flushPromises();
+    mocked.saveSet.mockClear();
+    await card.find('.skip-set').trigger('click');
+    await flushPromises();
+    expect(mocked.saveSet.mock.calls).toEqual([[22, { skipped: true }]]);
+  });
+
+  it('updates a running rest when the next set is skipped', async () => {
+    const wrapper = await open(WorkoutPage);
+    await wrapper.find('.as-target').trigger('click');
+    await flushPromises();
+    await wrapper.findAll('.exercise-card')[1]!.find('.skip-set').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.rest-bar').text()).toContain('next: Example Pull-up, set 1');
+    await wrapper.findAll('.exercise-card')[2]!.find('.skip-set').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.rest-bar').exists()).toBe(false);
+  });
+
+  it('adds a set to an exercise, and says when the server cannot be reached', async () => {
+    const wrapper = await open(WorkoutPage);
+    const card = wrapper.findAll('.exercise-card')[0]!;
+    mocked.addSet.mockResolvedValueOnce([set(12, 2)]);
+    await card.find('.add-set').trigger('click');
+    await flushPromises();
+    expect(mocked.addSet).toHaveBeenCalledWith(1);
+    expect(card.findAll('.set-row')).toHaveLength(2);
+    expect(wrapper.find('.subtitle').text()).toContain('0/5 sets');
+    mocked.addSet.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await card.find('.add-set').trigger('click');
+    await flushPromises();
+    expect(card.findAll('.set-row')).toHaveLength(2);
+    expect(notify).toHaveBeenCalledWith('The server cannot be reached.', 'error');
   });
 
   it('stores assistance as a negative weight and shows the total', async () => {
@@ -369,6 +427,7 @@ describe('workout history', () => {
     const done = workout({ finished_at: '2026-01-05T18:50:00', total_weight_kg: 405 });
     done.exercises[0]!.sets[0] = set(11, 1, { amount: 9, weight_kg: 22.5 });
     done.exercises[0]!.note = 'Example note';
+    done.exercises[1]!.sets[0] = set(21, 1, { side: 'LEFT', skipped: true });
     mocked.fetchWorkout.mockResolvedValue(done);
     const wrapper = await open(WorkoutDetailPage);
     expect(mocked.fetchWorkout).toHaveBeenCalledWith(1);
@@ -376,5 +435,6 @@ describe('workout history', () => {
     expect(wrapper.text()).toContain('405 kg');
     expect(wrapper.find('tbody tr').findAll('td').map((cell) => cell.text())).toEqual(['1', '10 × 20 kg', '9 × 22.5 kg']);
     expect(wrapper.find('.note').text()).toContain('Example note');
+    expect(wrapper.findAll('tbody tr')[1]!.text()).toContain('Skipped');
   });
 });

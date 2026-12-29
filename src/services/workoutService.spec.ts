@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 vi.mock("./authService", () => ({ getToken: vi.fn(() => "mock-token"), handleUnauthorized: vi.fn() }));
 
 import {
-    deleteWorkout, fetchExerciseHistory, fetchWorkouts, finishWorkout, saveNote, saveSet, saveTarget, startWorkout,
+    addSet, deleteWorkout, fetchExerciseHistory, fetchWorkouts, finishWorkout, saveNote, saveSet, saveTarget, startWorkout,
     WorkoutApiError, workoutErrorText,
 } from "./workoutService";
 
@@ -26,6 +26,7 @@ describe("workoutService", () => {
         await finishWorkout(8, null);
         await saveTarget(9, 10, -20);
         await fetchExerciseHistory(2);
+        await addSet(6);
         const calls = mockFetch.mock.calls.map(([url, init]) => [init.method, url.slice(BASE.length), init.body && JSON.parse(init.body)]);
         expect(calls).toEqual([
             ["GET", "?limit=1&offset=0", undefined],
@@ -36,6 +37,7 @@ describe("workoutService", () => {
             ["POST", "/8/finish", { rpe: null }],
             ["PATCH", "/routines/sets/9", { target_amount: 10, target_weight_kg: -20 }],
             ["GET", "/exercises/2/history", undefined],
+            ["POST", "/sets", { workout_exercise_id: 6 }],
         ]);
         expect(mockFetch.mock.calls[0]![1].headers.Authorization).toBe("Bearer mock-token");
     });

@@ -27,7 +27,7 @@
       <section class="card">
         <h1>{{ workout.routine_name }}</h1>
         <p class="subtitle">
-          Started {{ formatUtc(workout.started_at) }} · {{ setsDone }}/{{ workout.set_count }} sets
+          Started {{ formatUtc(workout.started_at) }} · {{ formatSetCount(counts) }}
         </p>
         <p
           v-if="pending"
@@ -44,13 +44,15 @@
         :key="item.id"
         :item="item"
         :body-weight-kg="workout.body_weight_kg"
+        :busy="busy"
         @save="(field, id, value) => onSave(item, field, id, value)"
+        @add-set="onAddSet(item)"
       />
 
       <section class="card finish">
         <template v-if="finishing">
-          <p v-if="setsDone < workout.set_count">
-            {{ workout.set_count - setsDone }} {{ workout.set_count - setsDone === 1 ? 'set is' : 'sets are' }} not entered and will count as not done.
+          <p v-if="openSets.length">
+            {{ openSets.length }} {{ openSets.length === 1 ? 'set is' : 'sets are' }} not entered and will count as not done.
           </p>
           <RpeSlider
             v-if="workout.asks_rpe"
@@ -108,7 +110,7 @@
           <button
             type="button"
             class="primary-button begin-finish"
-            :disabled="setsDone === 0"
+            :disabled="counts.sets_done === 0"
             @click="onBeginFinish"
           >
             Finish…
@@ -168,10 +170,10 @@ import { useWorkoutSession } from '@/composables/useWorkoutSession';
 import { notify } from '@/services/feedbackService';
 import { fetchPlan } from '@/services/planService';
 import { unlockAudio } from '@/services/restAlarm';
-import type { EntryField } from '@/services/workoutQueue';
+import type { EntryField, EntryValue } from '@/services/workoutQueue';
 import { fetchRoutines, workoutErrorText, type Routine, type WorkoutExercise } from '@/services/workoutService';
 import { RPE_START } from '@/utils/planProgress';
-import { formatUtc, isSetDone, isSetNumberDone, SIDE_LABELS } from '@/utils/workoutFormat';
+import { formatSetCount, formatUtc, isSetDone, isSetNumberDone, isSetOpen, SIDE_LABELS } from '@/utils/workoutFormat';
 
 const route = useRoute();
 const router = useRouter();
@@ -198,13 +200,22 @@ const shownRoutines = computed(() =>
 );
 
 const allSets = computed(() =>
-  (workout.value?.exercises ?? []).flatMap((item) => item.sets.map((set) => ({ item, set, done: isSetDone(item.exercise, set) }))),
+  (workout.value?.exercises ?? []).flatMap((item) => item.sets.map((set) => ({ item, set }))),
 );
-const setsDone = computed(() => allSets.value.filter((entry) => entry.done).length);
+/** The sets neither entered nor skipped. */
+const openSets = computed(() => allSets.value.filter(({ item, set }) => isSetOpen(item.exercise, set)));
+const counts = computed(() => {
+  const skipped = allSets.value.filter(({ set }) => set.skipped).length;
+  return {
+    sets_done: allSets.value.filter(({ item, set }) => isSetDone(item.exercise, set)).length,
+    set_count: allSets.value.length - skipped,
+    sets_skipped: skipped,
+  };
+});
 
-/** The first set not entered, for example `Example Press, set 2`; empty when there is none. */
+/** The first set still to do, for example `Example Press, set 2`; empty when there is none. */
 const nextSet = computed(() => {
-  const next = allSets.value.find((entry) => !entry.done);
+  const next = openSets.value[0];
   if (!next) return '';
   return [`${next.item.exercise.name}, set ${next.set.set_number}`, SIDE_LABELS[next.set.side].toLowerCase()].filter(Boolean).join(', ');
 });
@@ -258,19 +269,40 @@ const onStart = (routine: Routine): Promise<void> => run(async () => {
   await session.start(routine.id, trainingId.value);
 });
 
+/** Gives a running rest the set that comes next now, or ends it when no set is left. */
+function updateRest(): void {
+  if (!resting.value) return;
+  if (nextSet.value) startRest(secondsLeft.value, `Next: ${nextSet.value}`);
+  else skip();
+}
+
 /**
- * Stores a number or a note. When it completes a set on every side, the rest starts, except after
- * the last set of the workout.
+ * Adds a set to an exercise.
+ *
+ * @param item - The exercise
+ */
+const onAddSet = (item: WorkoutExercise): Promise<void> => run(async () => {
+  await session.addSet(item.id);
+  updateRest();
+});
+
+/**
+ * Stores a number, a skip or a note. When a number completes a set on every side, the rest starts,
+ * except after the last set of the workout. Skipping a set starts no rest.
  *
  * @param item - The exercise
  * @param field - What changed
  * @param id - The set, or the exercise of the workout for a note
  * @param value - The new value
  */
-function onSave(item: WorkoutExercise, field: EntryField, id: number, value: number | string | null): void {
+function onSave(item: WorkoutExercise, field: EntryField, id: number, value: EntryValue): void {
   const number = item.sets.find((set) => field !== 'note' && set.id === id)?.set_number;
   const before = number === undefined || isSetNumberDone(item, number);
   void session.save(field, id, value);
+  if (field === 'skipped') {
+    updateRest();
+    return;
+  }
   if (before || number === undefined) return;
   const current = workout.value?.exercises.find((exercise) => exercise.id === item.id);
   if (!current || !isSetNumberDone(current, number)) return;

@@ -111,7 +111,7 @@
         >
           <router-link :to="`/workout/history/${item.id}`">
             <span class="routine">{{ item.routine_name }}</span>
-            <span class="muted">{{ formatUtc(item.started_at) }} · {{ formatDuration(durationSec(item)) }} · {{ formatTotal(item.total_weight_kg) }} · {{ item.sets_done }}/{{ item.set_count }} sets</span>
+            <span class="muted">{{ formatUtc(item.started_at) }} · {{ formatDuration(durationSec(item)) }} · {{ formatTotal(item.total_weight_kg) }} · {{ formatSetCount(item) }}</span>
           </router-link>
         </li>
       </ol>
@@ -159,7 +159,7 @@ import {
 import { addDays, longDate, todayIso, type DayValue } from '@/utils/activityGrid';
 import { formatDuration } from '@/utils/athleteFormat';
 import { weekLabel, weeklyMaxima, weeklySums } from '@/utils/weeklyTotals';
-import { durationSec, formatCount, formatTotal, formatUtc, formatWeight, localDay } from '@/utils/workoutFormat';
+import { durationSec, formatCount, formatSetCount, formatTotal, formatUtc, formatWeight, localDay } from '@/utils/workoutFormat';
 
 const PAGE_SIZE = 30;
 const DAY_MS = 86_400_000;

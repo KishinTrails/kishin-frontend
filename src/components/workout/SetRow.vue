@@ -4,6 +4,7 @@
  * repetitions or seconds and one for the weight. An empty field shows the target in grey. The
  * round button enters the target in the fields still empty. A number is given to the page when
  * the field is left, or a second after the last key. Assistance is typed without its minus sign.
+ * A skipped set has a button that makes it an ordinary set again, in place of the fields.
  * Does not own: storing the numbers, or the rest countdown.
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -20,7 +21,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (event: 'save', field: Field, value: number | null): void
+  (event: 'save', field: Field | 'skipped', value: number | boolean | null): void
 }>();
 
 const TYPING_MS = 1000;
@@ -113,7 +114,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="set-row"
-    :class="{ done }"
+    :class="{ done, skipped: set.skipped }"
   >
     <span class="set-title">
       {{ title }}
@@ -123,7 +124,21 @@ onBeforeUnmount(() => {
       {{ formatSet(exercise, set.target_amount, set.target_weight_kg) }}
       <small v-if="total(set.target_weight_kg)">{{ total(set.target_weight_kg) }}</small>
     </span>
-    <label class="field">
+    <template v-if="set.skipped">
+      <span class="skipped-text">Skipped</span>
+      <button
+        type="button"
+        class="link-button undo-skip"
+        :aria-label="`${title}: undo the skip`"
+        @click="emit('save', 'skipped', false)"
+      >
+        Undo
+      </button>
+    </template>
+    <label
+      v-if="!set.skipped"
+      class="field"
+    >
       <input
         type="text"
         inputmode="numeric"
@@ -138,7 +153,7 @@ onBeforeUnmount(() => {
       <span class="unit">{{ exercise.measure === 'SECONDS' ? 's' : 'reps' }}</span>
     </label>
     <label
-      v-if="hasWeight"
+      v-if="hasWeight && !set.skipped"
       class="field"
     >
       <span
@@ -160,6 +175,7 @@ onBeforeUnmount(() => {
       <span class="unit">kg</span>
     </label>
     <button
+      v-if="!set.skipped"
       type="button"
       class="as-target"
       :disabled="done"
@@ -259,6 +275,20 @@ small {
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+}
+
+.skipped-text {
+  grid-area: amount;
+  color: var(--c-muted);
+}
+
+.undo-skip {
+  grid-area: button;
+  min-height: 40px;
+}
+
+.set-row.skipped .set-target {
+  text-decoration: line-through;
 }
 
 .set-row.done .as-target {

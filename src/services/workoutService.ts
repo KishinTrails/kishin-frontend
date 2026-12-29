@@ -43,11 +43,12 @@ export interface SetResult {
     weight_kg: number | null;
 }
 
-/** One set of a workout, with its target. */
+/** One set of a workout, with its target. A skipped set has no numbers. */
 export interface WorkoutSet extends SetResult {
     id: number;
     target_amount: number;
     target_weight_kg: number | null;
+    skipped: boolean;
 }
 
 /** One exercise of a workout; `last_*` come from the last finished workout that had it. */
@@ -71,7 +72,9 @@ export interface WorkoutSummary {
     started_at: string;
     finished_at: string | null;
     sets_done: number;
+    /** The sets that are not skipped. */
     set_count: number;
+    sets_skipped: number;
     /** Repetitions × weight, added over the sets. */
     total_weight_kg: number;
 }
@@ -215,14 +218,25 @@ export const startWorkout = (routineId: number, trainingId?: number): Promise<Wo
     request("", "POST", { routine_id: routineId, training_id: trainingId ?? null });
 
 /**
- * Save one number of a set.
+ * Save one number of a set, or whether it is skipped.
  *
  * @param setId - The workout's set
- * @param numbers - `amount` or `weight_kg`; null clears it
+ * @param change - `amount` or `weight_kg`, null clears it; or `skipped`, true clears both numbers
  * @returns The stored set
  */
-export const saveSet = (setId: number, numbers: { amount?: number | null; weight_kg?: number | null }): Promise<WorkoutSet> =>
-    request(`/sets/${setId}`, "PATCH", numbers);
+export const saveSet = (
+    setId: number,
+    change: { amount?: number | null; weight_kg?: number | null; skipped?: boolean },
+): Promise<WorkoutSet> => request(`/sets/${setId}`, "PATCH", change);
+
+/**
+ * Add a set to an exercise of the open workout, with the target of its last set. The routine stays as it is.
+ *
+ * @param workoutExerciseId - The exercise of the workout
+ * @returns The new set, one per side for a one-sided exercise
+ */
+export const addSet = (workoutExerciseId: number): Promise<WorkoutSet[]> =>
+    request("/sets", "POST", { workout_exercise_id: workoutExerciseId });
 
 /**
  * Save the note of one exercise of a workout.

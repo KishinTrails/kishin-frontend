@@ -12,14 +12,17 @@ import { saveNote, saveSet, WorkoutApiError, workoutErrorText, type Workout } fr
 const QUEUE_KEY = "kishin_workout_queue";
 const WORKOUT_KEY = "kishin_open_workout";
 
-/** What an entry changes: a number of a set, or the note of an exercise. */
-export type EntryField = "amount" | "weight_kg" | "note";
+/** What an entry changes: a number of a set, whether it is skipped, or the note of an exercise. */
+export type EntryField = "amount" | "weight_kg" | "skipped" | "note";
+
+/** The value of an entry: true or false for `skipped`, a text for a note, a number otherwise. */
+export type EntryValue = number | string | boolean | null;
 
 /** One change waiting to be sent; `id` is a set, or an exercise of the workout for a note. */
 export interface Entry {
     field: EntryField;
     id: number;
-    value: number | string | null;
+    value: EntryValue;
 }
 
 const keyOf = (field: EntryField, id: number): string => `${field}:${id}`;
@@ -46,10 +49,16 @@ export const pendingCount = (): number => Object.keys(readQueue()).length;
 /**
  * Store a change on the device, to be sent by `flush`.
  *
- * @param entry - The change; it replaces a waiting change of the same number or note
+ * @param entry - The change; it replaces a waiting change of the same number or note. Skipping a
+ *                set also removes its waiting numbers.
  */
 export function enqueue(entry: Entry): void {
-    writeQueue({ ...readQueue(), [keyOf(entry.field, entry.id)]: entry });
+    const queue = readQueue();
+    if (entry.field === "skipped" && entry.value) {
+        delete queue[keyOf("amount", entry.id)];
+        delete queue[keyOf("weight_kg", entry.id)];
+    }
+    writeQueue({ ...queue, [keyOf(entry.field, entry.id)]: entry });
 }
 
 /** Forget every waiting change, for a workout that is deleted or finished. */
@@ -124,6 +133,9 @@ export function applyPending(workout: Workout): Workout {
         for (const set of exercise.sets) {
             const amount = queue[keyOf("amount", set.id)];
             const weight = queue[keyOf("weight_kg", set.id)];
+            const skipped = queue[keyOf("skipped", set.id)];
+            if (skipped) set.skipped = skipped.value as boolean;
+            if (set.skipped) Object.assign(set, { amount: null, weight_kg: null });
             if (amount) set.amount = amount.value as number | null;
             if (weight) set.weight_kg = weight.value as number | null;
         }

@@ -6,7 +6,7 @@
  * Does not own: the progression of the targets, which the API computes.
  */
 
-import type { Exercise, SetResult, Workout, WorkoutExercise, WorkoutSummary } from "@/services/workoutService";
+import type { Exercise, SetResult, Workout, WorkoutExercise, WorkoutSet, WorkoutSummary } from "@/services/workoutService";
 import { longDate, todayIso } from "@/utils/activityGrid";
 
 /** The highest numbers the API accepts. */
@@ -94,14 +94,32 @@ export const isSetDone = (exercise: Exercise, set: SetResult): boolean =>
     set.amount !== null && (exercise.load === "BODYWEIGHT" || set.weight_kg !== null);
 
 /**
- * Whether a set is done on every side.
+ * Whether a set is still to do: neither fully entered nor skipped.
+ *
+ * @param exercise - The exercise
+ * @param set - The set
+ * @returns True when it is still to do
+ */
+export const isSetOpen = (exercise: Exercise, set: WorkoutSet): boolean => !set.skipped && !isSetDone(exercise, set);
+
+/**
+ * Whether nothing is left to do in a set, on any side.
  *
  * @param item - The exercise of the workout
  * @param setNumber - The set
- * @returns True when each side has its numbers
+ * @returns True when each side has its numbers or is skipped
  */
 export const isSetNumberDone = (item: WorkoutExercise, setNumber: number): boolean =>
-    item.sets.filter((set) => set.set_number === setNumber).every((set) => isSetDone(item.exercise, set));
+    item.sets.filter((set) => set.set_number === setNumber).every((set) => !isSetOpen(item.exercise, set));
+
+/**
+ * How many sets are done, and skipped when there are some.
+ *
+ * @param workout - The counts of the workout
+ * @returns For example `4/5 sets · 1 skipped`
+ */
+export const formatSetCount = (workout: Pick<WorkoutSummary, "sets_done" | "set_count" | "sets_skipped">): string =>
+    `${workout.sets_done}/${workout.set_count} sets${workout.sets_skipped ? ` · ${workout.sets_skipped} skipped` : ""}`;
 
 /**
  * The kilograms lifted in a workout: repetitions × weight, added over its sets. Same rule as

@@ -69,6 +69,21 @@ describe("workoutQueue", () => {
         expect(pendingCount()).toBe(0);
     });
 
+    it("drops the waiting numbers of a set that is skipped, and shows it skipped", async () => {
+        mockedSet.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        enqueue({ field: "amount", id: 1, value: 9 });
+        await flush();
+        enqueue({ field: "skipped", id: 1, value: true });
+        const read = () => ({ exercises: [{ id: 4, note: null, sets: [{ id: 1, amount: 5, weight_kg: 20, skipped: false }] }] }) as unknown as Workout;
+        expect(applyPending(read()).exercises[0]!.sets[0]).toEqual({ id: 1, amount: null, weight_kg: null, skipped: true });
+        enqueue({ field: "skipped", id: 1, value: false });
+        enqueue({ field: "amount", id: 1, value: 8 });
+        expect(applyPending(read()).exercises[0]!.sets[0]).toEqual({ id: 1, amount: 8, weight_kg: 20, skipped: false });
+        mockedSet.mockClear();
+        await flush();
+        expect(mockedSet.mock.calls).toEqual([[1, { skipped: false }], [1, { amount: 8 }]]);
+    });
+
     it("puts waiting changes into a workout read from the server", () => {
         enqueue({ field: "weight_kg", id: 1, value: 25 });
         enqueue({ field: "amount", id: 1, value: null });

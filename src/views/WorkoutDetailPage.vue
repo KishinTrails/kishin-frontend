@@ -61,7 +61,7 @@
               <td>{{ set.set_number }} {{ SIDE_LABELS[set.side] }}</td>
               <td>{{ formatSet(item.exercise, set.target_amount, set.target_weight_kg) }}</td>
               <td class="result">
-                {{ formatSet(item.exercise, set.amount, set.weight_kg) }}
+                {{ set.skipped ? 'Skipped' : formatSet(item.exercise, set.amount, set.weight_kg) }}
               </td>
             </tr>
           </tbody>
@@ -129,7 +129,7 @@ const stats = computed(() => {
   return [
     { label: 'Duration', value: value.finished_at ? formatDuration(durationSec(value)) : 'Not finished' },
     { label: 'Weight lifted', value: formatTotal(value.total_weight_kg) },
-    { label: 'Sets', value: `${value.sets_done}/${value.set_count}` },
+    { label: 'Sets', value: `${value.sets_done}/${value.set_count}`, note: value.sets_skipped ? `${value.sets_skipped} skipped` : undefined },
   ];
 });
 
