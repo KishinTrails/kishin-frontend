@@ -36,6 +36,7 @@
         >
           {{ pending }} {{ pending === 1 ? 'change is' : 'changes are' }} kept on this device and will be sent when the server answers.
         </p>
+        <SessionStats :workout="workout" />
       </section>
 
       <ExerciseCard
@@ -66,7 +67,7 @@
             <button
               type="button"
               class="primary-button confirm-finish"
-              :disabled="busy || (workout.asks_rpe && rpe === null)"
+              :disabled="busy"
               @click="onFinish"
             >
               Finish
@@ -146,7 +147,7 @@
 /**
  * WorkoutPage.vue — The Session tab of the workout pages (`/workout`). Without an open workout it
  * lists the routines; with one it shows a card per exercise, where each number is saved as it is
- * entered, the rest countdown, and the buttons that finish or delete the workout. `?training=<id>`,
+ * entered, the elapsed time and the weight lifted, the rest countdown, and the buttons that finish or delete the workout. `?training=<id>`,
  * the link of the plan page, starts the workout for that training and lists only its routines.
  * Does not own: storing and sending the numbers (`composables/useWorkoutSession.ts`), the countdown
  * (`composables/useRestTimer.ts`), or past workouts (`WorkoutHistoryPage.vue`).
@@ -160,6 +161,7 @@ import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import ExerciseCard from '@/components/workout/ExerciseCard.vue';
 import RestBar from '@/components/workout/RestBar.vue';
 import RoutineCard from '@/components/workout/RoutineCard.vue';
+import SessionStats from '@/components/workout/SessionStats.vue';
 import WorkoutTabs from '@/components/workout/WorkoutTabs.vue';
 import { useRestTimer } from '@/composables/useRestTimer';
 import { useWorkoutSession } from '@/composables/useWorkoutSession';
@@ -168,6 +170,7 @@ import { fetchPlan } from '@/services/planService';
 import { unlockAudio } from '@/services/restAlarm';
 import type { EntryField } from '@/services/workoutQueue';
 import { fetchRoutines, workoutErrorText, type Routine, type WorkoutExercise } from '@/services/workoutService';
+import { RPE_START } from '@/utils/planProgress';
 import { formatUtc, isSetDone, isSetNumberDone, SIDE_LABELS } from '@/utils/workoutFormat';
 
 const route = useRoute();
@@ -184,7 +187,7 @@ const busy = ref(false);
 const error = ref('');
 const finishing = ref(false);
 const deleting = ref(false);
-const rpe = ref<number | null>(null);
+const rpe = ref(RPE_START);
 
 const trainingId = computed(() => Number(route.query.training) || undefined);
 
@@ -281,14 +284,14 @@ function onSave(item: WorkoutExercise, field: EntryField, id: number, value: num
 
 /** Opens the finish form, with what the server knows now: the run may have been marked done since. */
 const onBeginFinish = (): Promise<void> => run(async () => {
-  rpe.value = null;
+  rpe.value = RPE_START;
   await session.load();
   finishing.value = workout.value !== null;
 });
 
 /** Finishes the workout and shows it in the history. */
 const onFinish = (): Promise<void> => run(async () => {
-  const { workout: finished, targets_raised: raised } = await session.finish(rpe.value);
+  const { workout: finished, targets_raised: raised } = await session.finish(workout.value!.asks_rpe ? rpe.value : null);
   finishing.value = false;
   skip();
   const targets = raised === 1 ? '1 target raised' : `${raised} targets raised`;

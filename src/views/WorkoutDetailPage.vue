@@ -22,10 +22,9 @@
       <section class="card">
         <h1>{{ workout.routine_name }}</h1>
         <p class="muted">
-          {{ formatUtc(workout.started_at) }}<template v-if="minutes !== null">
-            · {{ minutes }} min
-          </template> · {{ workout.sets_done }}/{{ workout.set_count }} sets
+          {{ formatUtc(workout.started_at) }}
         </p>
+        <StatTiles :stats="stats" />
       </section>
 
       <section
@@ -103,17 +102,19 @@
 
 <script setup lang="ts">
 /**
- * WorkoutDetailPage.vue — One workout (`/workout/history/:id`): the target and the result of each
- * set, the notes, and a button that deletes it.
+ * WorkoutDetailPage.vue — One workout (`/workout/history/:id`): its duration and the weight lifted,
+ * the target and the result of each set, the notes, and a button that deletes it.
  * Does not own: entering numbers (`WorkoutPage.vue`) or the list (`WorkoutHistoryPage.vue`).
  */
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppShell from '@/components/AppShell.vue';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
+import StatTiles from '@/components/StatTiles.vue';
 import { notify } from '@/services/feedbackService';
 import { deleteWorkout, fetchWorkout, workoutErrorText, type Workout } from '@/services/workoutService';
-import { exerciseDetails, formatSet, formatUtc, SIDE_LABELS } from '@/utils/workoutFormat';
+import { formatDuration } from '@/utils/athleteFormat';
+import { durationSec, exerciseDetails, formatSet, formatTotal, formatUtc, SIDE_LABELS } from '@/utils/workoutFormat';
 
 const route = useRoute();
 const router = useRouter();
@@ -122,10 +123,14 @@ const workout = ref<Workout | null>(null);
 const error = ref('');
 const deleting = ref(false);
 
-const minutes = computed(() => {
+const stats = computed(() => {
   const value = workout.value;
-  if (!value?.finished_at) return null;
-  return Math.round((Date.parse(`${value.finished_at}Z`) - Date.parse(`${value.started_at}Z`)) / 60_000);
+  if (!value) return [];
+  return [
+    { label: 'Duration', value: value.finished_at ? formatDuration(durationSec(value)) : 'Not finished' },
+    { label: 'Weight lifted', value: formatTotal(value.total_weight_kg) },
+    { label: 'Sets', value: `${value.sets_done}/${value.set_count}` },
+  ];
 });
 
 /**

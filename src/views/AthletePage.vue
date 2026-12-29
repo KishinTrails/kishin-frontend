@@ -76,26 +76,13 @@ import BarChart from '@/components/athlete/BarChart.vue';
 import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import { athleteErrorText, fetchDailyActivities, type DailyActivities } from '@/services/athleteService';
 import { addDays, todayIso } from '@/utils/activityGrid';
-import { weeklyTotals } from '@/utils/weeklyTotals';
-
-const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+import { weekLabel, weeklyTotals } from '@/utils/weeklyTotals';
 
 const today = todayIso();
 
 const daily = reactive({ rows: [] as DailyActivities[], loading: true, error: '' });
 
 const weeks = computed(() => weeklyTotals(daily.rows, today));
-
-/**
- * `1 Mar` for a week's Monday.
- *
- * @param week - ISO day of the Monday
- * @returns Day and month
- */
-const weekLabel = (week: string): string => {
-  const [, m, d] = week.split('-').map(Number);
-  return `${d} ${MONTH_NAMES[m! - 1]}`;
-};
 
 const weeklyDistance = computed(() =>
   weeks.value.map((week) => ({ key: week.week, label: weekLabel(week.week), value: week.distance_km })),

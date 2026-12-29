@@ -21,7 +21,7 @@ import {
 } from '@/services/planService';
 import { notify } from '@/services/feedbackService';
 import { formatDuration } from '@/utils/athleteFormat';
-import { MANUAL_RUN, trainingLabel } from '@/utils/planProgress';
+import { MANUAL_RUN, RPE_START, trainingLabel } from '@/utils/planProgress';
 import RpeSlider from './RpeSlider.vue';
 import RunPicker from './RunPicker.vue';
 
@@ -50,7 +50,7 @@ const formPart = ref<Part | null>(null);
 const candidates = ref<ActivitySummary[]>([]);
 const candidatesLoaded = ref(false);
 const selectedRun = ref('');
-const rpe = ref<number | null>(null);
+const rpe = ref(RPE_START);
 const busy = ref(false);
 const error = ref('');
 
@@ -85,9 +85,7 @@ const completes = (part: Part): boolean => parts.value.every((other) => other.do
 
 const asksRpe = computed(() => formPart.value !== null && completes(formPart.value));
 
-const canSave = computed(() =>
-  (formPart.value?.half !== 'RUN' || selectedRun.value !== '') && (!asksRpe.value || rpe.value !== null),
-);
+const canSave = computed(() => formPart.value?.half !== 'RUN' || selectedRun.value !== '');
 
 /**
  * Runs a request, keeping the error text the server gave.
@@ -120,10 +118,10 @@ function close(): void {
 async function save(part: Part): Promise<void> {
   const details = {
     ...(part.half === 'RUN' && selectedRun.value !== MANUAL_RUN ? { activity_id: selectedRun.value } : {}),
-    ...(completes(part) && rpe.value !== null ? { rpe: rpe.value } : {}),
+    ...(completes(part) ? { rpe: rpe.value } : {}),
   };
   const ok = await run(() =>
-    part.half ? completeHalf(props.training.id, part.half, details) : completeTraining(props.training.id, { rpe: rpe.value! }),
+    part.half ? completeHalf(props.training.id, part.half, details) : completeTraining(props.training.id, { rpe: rpe.value }),
   );
   if (!ok) return;
   void notify(`${part.half ? part.label : trainingLabel(props.training.type)} done.`);
@@ -138,7 +136,7 @@ async function save(part: Part): Promise<void> {
  */
 async function begin(part: Part): Promise<void> {
   selectedRun.value = '';
-  rpe.value = null;
+  rpe.value = RPE_START;
   if (part.half !== 'RUN' && !completes(part)) {
     await save(part);
     return;

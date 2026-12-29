@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { weeklyTotals } from "./weeklyTotals";
+import { weekLabel, weeklyMaxima, weeklySums, weeklyTotals } from "./weeklyTotals";
 
 const day = (date: string, distance_km: number, moving_sec: number) => ({
     date, count: 1, distance_km, moving_sec, elapsed_sec: moving_sec, ascent_m: 0,
@@ -24,5 +24,23 @@ describe("weeklyTotals", () => {
 
     it("has 52 weeks by default", () => {
         expect(weeklyTotals([], "2026-03-04")).toHaveLength(52);
+    });
+});
+
+describe("weeklySums", () => {
+    it("adds values into Monday weeks, keeps empty weeks and ignores older days", () => {
+        const days = [["2026-02-01", 9], ["2026-02-20", 100], ["2026-03-02", 50], ["2026-03-04", 25]]
+            .map(([date, value]) => ({ date: date as string, value: value as number }));
+        expect(weeklySums(days, "2026-03-04", 3)).toEqual([
+            { date: "2026-02-16", value: 100 }, { date: "2026-02-23", value: 0 }, { date: "2026-03-02", value: 75 },
+        ]);
+        expect(weekLabel("2026-03-02")).toBe("2 Mar");
+    });
+});
+
+describe("weeklyMaxima", () => {
+    it("keeps the highest value of a week, negative ones too, and null without one", () => {
+        const days = [{ date: "2026-02-20", value: -20 }, { date: "2026-03-02", value: -15 }, { date: "2026-03-04", value: -17.5 }];
+        expect(weeklyMaxima(days, "2026-03-04", 3).map((week) => week.value)).toEqual([-20, null, -15]);
     });
 });

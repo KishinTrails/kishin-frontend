@@ -72,6 +72,15 @@ export interface WorkoutSummary {
     finished_at: string | null;
     sets_done: number;
     set_count: number;
+    /** Repetitions × weight, added over the sets. */
+    total_weight_kg: number;
+}
+
+/** The weight lifted in one finished workout. */
+export interface WorkoutTotal {
+    workout_id: number;
+    started_at: string;
+    total_weight_kg: number;
 }
 
 /** One workout. `asks_rpe` is true when finishing it completes a plan training. */
@@ -81,11 +90,15 @@ export interface Workout extends WorkoutSummary {
     exercises: WorkoutExercise[];
 }
 
-/** One exercise in one finished workout. `volume` is null when a needed body weight is unknown. */
+/**
+ * One exercise in one finished workout. `volume` is null when a needed body weight is unknown;
+ * `one_rep_max_kg`, an estimate, is null without a set of 1 to 12 repetitions with a weight.
+ */
 export interface ExerciseSession {
     workout_id: number;
     started_at: string;
     volume: number | null;
+    one_rep_max_kg: number | null;
     best_weight_kg: number | null;
     note: string | null;
     sets: SetResult[];
@@ -174,6 +187,13 @@ export const saveTarget = (setId: number, amount: number, weightKg: number | nul
  */
 export const fetchWorkouts = (limit = 50, offset = 0): Promise<WorkoutSummary[]> =>
     request(`?limit=${limit}&offset=${offset}`);
+
+/**
+ * Fetch the weight lifted in every finished workout.
+ *
+ * @returns The totals, oldest first
+ */
+export const fetchTotals = (): Promise<WorkoutTotal[]> => request("/totals");
 
 /**
  * Fetch one workout.

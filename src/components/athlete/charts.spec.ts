@@ -53,6 +53,21 @@ describe('BarChart', () => {
     expect(wrapper.find('svg').attributes('aria-label')).toBe('Distance: 35 km in total over 3 bars');
   });
 
+  it('draws negative values below the zero line, and no bar without a value', async () => {
+    const assistance = [-20, null, -10, 5].map((value, index) => ({ key: String(index), label: `Week ${index}`, value }));
+    const wrapper = mount(BarChart, { props: { title: 'Weight', bars: assistance, format: (v: number) => `${v} kg` } });
+    const zero = Number(wrapper.find('line.zero').attributes('y1'));
+    const [low, high, positive] = wrapper.findAll('rect').map((rect) => ({ y: Number(rect.attributes('y')), height: Number(rect.attributes('height')) }));
+    expect(wrapper.findAll('rect')).toHaveLength(3);
+    expect(low!.y).toBe(zero);
+    expect(high!.y).toBe(zero);
+    expect(low!.height).toBeCloseTo(2 * high!.height);
+    expect(positive!.y + positive!.height).toBeCloseTo(zero);
+    expect(wrapper.find('svg').attributes('aria-label')).toBe('Weight: from -20 kg to 5 kg over 4 bars');
+    await wrapper.find('button').trigger('click');
+    expect(wrapper.findAll('tbody tr')[1]!.text()).toBe('Week 1–');
+  });
+
   it('shows the table twin', async () => {
     const wrapper = mount(BarChart, { props: { title: 'Distance', bars, format: (v: number) => `${v} km` } });
     await wrapper.find('button').trigger('click');

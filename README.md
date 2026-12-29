@@ -30,8 +30,8 @@ Mobile-first Vue 3 application for exploring and tracking hiking trails with fog
 - **Training plan** - Progression of the active plan, week by week, with the completion of
   each training against a Garmin run, and of each half of a cross-training
 - **Workouts** - Strength routines: every number is saved as it is entered (kept on the device
-  without network), with the last results, a rest countdown with a sound, and charts per
-  exercise
+  without network), with the last results, the elapsed time, the weight lifted and a rest
+  countdown with a sound. History: weight lifted per week, best results and charts per exercise
 - **Single account** - JWT login; an expired or refused token leads back to the login page
 - **POI cache** - Cell types kept in localStorage, prefetched once after login
 - **Themes** - The other pages follow the map style: light for Standard, navy and parchment

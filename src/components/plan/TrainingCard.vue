@@ -3,7 +3,7 @@
  * TrainingCard.vue — One training of a plan week and its completion.
  * A run shows its target and, once done, the Garmin activity and RPE that completed it. "Done…"
  * opens a form, as wide as the row of cards, listing the week's unlinked running activities as
- * choices and an RPE slider (1–10, unset until moved). Yoga is one button: a tap anywhere on the
+ * choices and an RPE slider (1–10). Yoga is one button: a tap anywhere on the
  * card ticks or unticks it. Cross-training and leg day are shown by `GymTraining.vue`.
  * A done training gets a tinted card and a round seal (済 in the ukiyo-e theme, ✓ in the standard
  * one), stamped with a short animation when it becomes done while the card is shown.
@@ -22,7 +22,7 @@ import {
 } from '@/services/planService';
 import { notify } from '@/services/feedbackService';
 import { formatDateTime, formatDuration } from '@/utils/athleteFormat';
-import { trainingLabel } from '@/utils/planProgress';
+import { RPE_START, trainingLabel } from '@/utils/planProgress';
 import GymTraining from './GymTraining.vue';
 import RpeSlider from './RpeSlider.vue';
 import RunPicker from './RunPicker.vue';
@@ -42,7 +42,7 @@ const formOpen = ref(false);
 const candidates = ref<ActivitySummary[]>([]);
 const candidatesLoaded = ref(false);
 const selectedActivity = ref('');
-const rpe = ref<number | null>(null);
+const rpe = ref(RPE_START);
 const busy = ref(false);
 const error = ref('');
 const stamped = ref(false);
@@ -93,7 +93,7 @@ async function openForm(): Promise<void> {
   formOpen.value = true;
   candidatesLoaded.value = false;
   selectedActivity.value = '';
-  rpe.value = null;
+  rpe.value = RPE_START;
   await run(async () => {
     candidates.value = await fetchCandidates(props.training.id);
   });
@@ -102,9 +102,9 @@ async function openForm(): Promise<void> {
 
 /** Sends the run's completion. */
 async function submitRun(): Promise<void> {
-  if (!selectedActivity.value || rpe.value === null) return;
+  if (!selectedActivity.value) return;
   const ok = await run(
-    () => completeTraining(props.training.id, { activity_id: selectedActivity.value, rpe: rpe.value! }),
+    () => completeTraining(props.training.id, { activity_id: selectedActivity.value, rpe: rpe.value }),
     `${label.value} done.`,
   );
   if (ok) {
@@ -233,7 +233,7 @@ async function undo(): Promise<void> {
           <button
             type="submit"
             class="primary-button"
-            :disabled="busy || !selectedActivity || rpe === null"
+            :disabled="busy || !selectedActivity"
           >
             Save
           </button>

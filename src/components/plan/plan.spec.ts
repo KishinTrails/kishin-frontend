@@ -71,17 +71,18 @@ describe('TrainingCard', () => {
     expect(notified).toHaveBeenCalledWith('Long run done.');
   });
 
-  it('keeps Save disabled until the RPE slider is moved', async () => {
+  it('saves RPE 5 when the slider is not moved', async () => {
     mocked.fetchCandidates.mockResolvedValue([candidate]);
     const wrapper = mount(TrainingCard, { props: { training: run() } });
     await wrapper.find('.primary-button').trigger('click');
     await flushPromises();
-    await wrapper.find('input[type=radio]').setValue();
     const save = wrapper.find('button[type=submit]');
     expect(save.attributes('disabled')).toBeDefined();
-    expect(wrapper.find('output').text()).toBe('Move the slider');
-    await wrapper.find('input[type=range]').setValue('5');
+    await wrapper.find('input[type=radio]').setValue();
     expect(save.attributes('disabled')).toBeUndefined();
+    expect(wrapper.find('output').text()).toBe('RPE 5 · moderate');
+    await wrapper.find('form').trigger('submit');
+    expect(mocked.completeTraining).toHaveBeenCalledWith(1, { activity_id: '1002', rpe: 5 });
   });
 
   it('says when the week has no running activity', async () => {
@@ -169,8 +170,7 @@ describe('TrainingCard at the gym', () => {
     mocked.completeTraining.mockResolvedValue(legs());
     const wrapper = card(legs());
     await wrapper.find('.part button').trigger('click');
-    const save = wrapper.find('button[type=submit]');
-    expect(save.attributes('disabled')).toBeDefined();
+    expect(wrapper.find('button[type=submit]').attributes('disabled')).toBeUndefined();
     await wrapper.find('input[type=range]').setValue('7');
     await wrapper.find('form').trigger('submit');
     await flushPromises();
@@ -196,8 +196,9 @@ describe('TrainingCard at the gym', () => {
     await flushPromises();
     expect(wrapper.classes()).toContain('open');
     expect(wrapper.find('.candidate-figures').text()).toBe('1:35:00');
-    await wrapper.findAll('input[type=radio]')[0]!.setValue();
     expect(wrapper.find('button[type=submit]').attributes('disabled')).toBeDefined();
+    await wrapper.findAll('input[type=radio]')[0]!.setValue();
+    expect(wrapper.find('button[type=submit]').attributes('disabled')).toBeUndefined();
     await wrapper.find('input[type=range]').setValue('6');
     await wrapper.find('form').trigger('submit');
     await flushPromises();

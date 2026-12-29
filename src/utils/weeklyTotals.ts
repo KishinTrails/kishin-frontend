@@ -1,11 +1,11 @@
 /**
- * weeklyTotals.ts — Adds up daily activity totals into Monday-to-Sunday weeks, for the weekly
- * distance and time charts. Plain functions, testable without a DOM.
+ * weeklyTotals.ts — Adds up daily values into Monday-to-Sunday weeks, for the weekly charts of the
+ * runs and of the workouts. Plain functions, testable without a DOM.
  * Does not own: fetching the days (see `services/athleteService.ts`) or drawing the charts.
  */
 
 import type { DailyActivities } from "@/services/athleteService";
-import { addDays, monday } from "./activityGrid";
+import { addDays, longDate, monday, type DayValue } from "./activityGrid";
 
 /** The totals of one week; `week` is the ISO day of its Monday. */
 export interface WeekTotal {
@@ -44,3 +44,44 @@ export function weeklyTotals(days: DailyActivities[], today: string, weeks = 52)
     }
     return totals;
 }
+
+/**
+ * One value per week, oldest first, ending with the week of `today`. Weeks without a value are
+ * included with zero; days outside the weeks are ignored.
+ *
+ * @param days - Values, several a day allowed
+ * @param today - ISO day string of today
+ * @param weeks - Number of weeks; defaults to 52
+ * @returns The sums; `date` is the ISO day of the week's Monday
+ */
+export function weeklySums(days: DayValue[], today: string, weeks = 52): DayValue[] {
+    const sums = new Map<string, number>();
+    for (const { date, value } of days) sums.set(monday(date), (sums.get(monday(date)) ?? 0) + value);
+    return Array.from({ length: weeks }, (_, index) => {
+        const date = addDays(monday(today), -7 * (weeks - 1 - index));
+        return { date, value: sums.get(date) ?? 0 };
+    });
+}
+
+/**
+ * The highest value of each week, oldest first, ending with the week of `today`.
+ *
+ * @param days - Values, several a day allowed; negative ones too
+ * @param today - ISO day string of today
+ * @param weeks - Number of weeks; defaults to 52
+ * @returns One entry per week, null for a week without a value; `date` is the ISO day of its Monday
+ */
+export function weeklyMaxima(days: DayValue[], today: string, weeks = 52): { date: string; value: number | null }[] {
+    return weeklySums([], today, weeks).map(({ date }) => {
+        const values = days.filter((day) => monday(day.date) === date).map((day) => day.value);
+        return { date, value: values.length ? Math.max(...values) : null };
+    });
+}
+
+/**
+ * The label of a week on a chart.
+ *
+ * @param week - ISO day of its Monday
+ * @returns Day and month, for example `2 Mar`
+ */
+export const weekLabel = (week: string): string => longDate(week).split(" ").slice(1, 3).join(" ");

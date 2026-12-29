@@ -1,17 +1,14 @@
 <script setup lang="ts">
 /**
- * RpeSlider.vue — The rating of perceived exertion, 1 to 10. The value is null until the slider is moved.
- * Does not own: saving the rating.
+ * RpeSlider.vue — The rating of perceived exertion, 1 to 10.
+ * Does not own: the rating it starts with (`RPE_START`) or saving it.
  */
 import { rpeWord } from '@/utils/planProgress';
 
-/** Where the slider sits before it is moved; the value only counts once it is moved. */
-const RPE_START = 5;
-
-const rpe = defineModel<number | null>({ required: true });
+const rpe = defineModel<number>({ required: true });
 
 /**
- * Takes the slider's value once the user moves it.
+ * Takes the slider's value when the user moves it.
  *
  * @param event - The `input` event of the range input
  */
@@ -28,12 +25,11 @@ function onInput(event: Event): void {
       min="1"
       max="10"
       step="1"
-      :value="rpe ?? RPE_START"
-      :class="{ unset: rpe === null }"
-      :aria-valuetext="rpe === null ? 'Not set' : `${rpe}, ${rpeWord(rpe)}`"
+      :value="rpe"
+      :aria-valuetext="`${rpe}, ${rpeWord(rpe)}`"
       @input="onInput"
     >
-    <output>{{ rpe === null ? 'Move the slider' : `RPE ${rpe} · ${rpeWord(rpe)}` }}</output>
+    <output>RPE {{ rpe }} · {{ rpeWord(rpe) }}</output>
   </label>
 </template>
 
@@ -78,10 +74,6 @@ function onInput(event: Event): void {
   border: 3px solid var(--c-text);
   border-radius: 50%;
   background: var(--c-card-bg);
-}
-
-.rpe input.unset {
-  opacity: 0.45;
 }
 
 .rpe output {

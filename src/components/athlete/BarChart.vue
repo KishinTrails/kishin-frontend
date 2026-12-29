@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * BarChart.vue — One series of bars in SVG, such as weekly distance. Each bar carries a
+ * BarChart.vue — One series of bars in SVG, such as weekly distance. Negative values are drawn
+ * below the zero line, and a null value has no bar. Each bar carries a
  * `<title>` with its label and value, so hovering shows it; the table twin lists the same
  * values without colour or pointer.
  * Does not own: computing the values (see `utils/weeklyTotals.ts`) or their units.
@@ -12,7 +13,7 @@ import { linearScale, niceTicks } from '@/utils/chartScale';
 export interface Bar {
   key: string
   label: string
-  value: number
+  value: number | null
 }
 
 const props = defineProps<{
@@ -30,12 +31,22 @@ const WIDTH = 640;
 const HEIGHT = 180;
 const MARGIN = { top: 10, right: 8, bottom: 22, left: 48 };
 
-const ticks = computed(() => niceTicks(0, Math.max(0, ...props.bars.map((bar) => bar.value))));
-const y = computed(() => linearScale([0, ticks.value[ticks.value.length - 1] ?? 1], [HEIGHT - MARGIN.bottom, MARGIN.top]));
+const values = computed(() => props.bars.flatMap((bar) => (bar.value === null ? [] : [bar.value])));
+const lowest = computed(() => Math.min(0, ...values.value));
+const highest = computed(() => Math.max(0, ...values.value));
+const ticks = computed(() => niceTicks(lowest.value, highest.value || (lowest.value < 0 ? 0 : 1)));
+const y = computed(() => linearScale([ticks.value[0]!, ticks.value[ticks.value.length - 1]!], [HEIGHT - MARGIN.bottom, MARGIN.top]));
 const slot = computed(() => (WIDTH - MARGIN.left - MARGIN.right) / Math.max(1, props.bars.length));
 const every = computed(() => props.labelEvery ?? 4);
 
-const total = computed(() => props.bars.reduce((sum, bar) => sum + bar.value, 0));
+/** Text of a value; `–` without one. */
+const text = (value: number | null): string => (value === null ? '–' : props.format(value));
+
+const spoken = computed(() => {
+  const count = `${props.bars.length} bars`;
+  if (lowest.value < 0) return `${props.title}: from ${text(lowest.value)} to ${text(Math.max(...values.value))} over ${count}`;
+  return `${props.title}: ${text(values.value.reduce((sum, value) => sum + value, 0))} in total over ${count}`;
+});
 </script>
 
 <template>
@@ -55,7 +66,7 @@ const total = computed(() => props.bars.reduce((sum, bar) => sum + bar.value, 0)
       v-if="view === 'chart'"
       :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
       role="img"
-      :aria-label="`${title}: ${format(total)} in total over ${bars.length} bars`"
+      :aria-label="spoken"
     >
       <g class="ticks">
         <template
@@ -67,6 +78,7 @@ const total = computed(() => props.bars.reduce((sum, bar) => sum + bar.value, 0)
             :x2="WIDTH - MARGIN.right"
             :y1="y(tick)"
             :y2="y(tick)"
+            :class="{ zero: tick === 0 && lowest < 0 }"
           />
           <text
             :x="MARGIN.left - 6"
@@ -77,16 +89,20 @@ const total = computed(() => props.bars.reduce((sum, bar) => sum + bar.value, 0)
         </template>
       </g>
       <g class="bars">
-        <rect
+        <template
           v-for="(bar, index) in bars"
           :key="bar.key"
-          :x="MARGIN.left + index * slot + slot * 0.1"
-          :y="y(bar.value)"
-          :width="slot * 0.8"
-          :height="Math.max(0, y(0) - y(bar.value))"
         >
-          <title>{{ bar.label }}: {{ format(bar.value) }}</title>
-        </rect>
+          <rect
+            v-if="bar.value !== null"
+            :x="MARGIN.left + index * slot + slot * 0.1"
+            :y="y(Math.max(0, bar.value))"
+            :width="slot * 0.8"
+            :height="Math.abs(y(0) - y(bar.value))"
+          >
+            <title>{{ bar.label }}: {{ text(bar.value) }}</title>
+          </rect>
+        </template>
       </g>
       <g class="labels">
         <template
@@ -115,7 +131,7 @@ const total = computed(() => props.bars.reduce((sum, bar) => sum + bar.value, 0)
             {{ bar.label }}
           </th>
           <td class="number">
-            {{ format(bar.value) }}
+            {{ text(bar.value) }}
           </td>
         </tr>
       </tbody>
@@ -156,6 +172,10 @@ svg {
 .ticks line {
   stroke: var(--c-border);
   stroke-width: 1;
+}
+
+.ticks line.zero {
+  stroke: var(--c-muted);
 }
 
 text {

@@ -1,11 +1,12 @@
 /**
  * workoutFormat.ts — Texts and small computations of the workout pages: a set as text, reading a
- * typed number, whether a set is fully entered, and UTC times of the game database as local ones.
+ * typed number, whether a set is fully entered, the weight lifted and the duration of a workout,
+ * and UTC times of the game database as local ones.
  * Plain functions, testable without a DOM.
  * Does not own: the progression of the targets, which the API computes.
  */
 
-import type { Exercise, SetResult, WorkoutExercise } from "@/services/workoutService";
+import type { Exercise, SetResult, Workout, WorkoutExercise, WorkoutSummary } from "@/services/workoutService";
 import { longDate, todayIso } from "@/utils/activityGrid";
 
 /** The highest numbers the API accepts. */
@@ -103,6 +104,65 @@ export const isSetNumberDone = (item: WorkoutExercise, setNumber: number): boole
     item.sets.filter((set) => set.set_number === setNumber).every((set) => isSetDone(item.exercise, set));
 
 /**
+ * The kilograms lifted in a workout: repetitions × weight, added over its sets. Same rule as
+ * `totalWeight` in the API, computed here so that it follows numbers entered without network.
+ * A pair of dumbbells counts twice, and an assisted exercise the body weight minus the assistance.
+ * Timed and bodyweight exercises, and sets with a number missing, add nothing.
+ *
+ * @param workout - The workout
+ * @returns The total in kg
+ */
+export function totalWeight(workout: Pick<Workout, "exercises" | "body_weight_kg">): number {
+    let total = 0;
+    for (const { exercise, sets } of workout.exercises) {
+        if (exercise.measure !== "REPS" || exercise.load === "BODYWEIGHT") continue;
+        const added = exercise.load === "ASSISTED" ? workout.body_weight_kg : 0;
+        if (added === null) continue;
+        for (const set of sets) {
+            if (set.amount === null || set.weight_kg === null) continue;
+            total += set.amount * (added + set.weight_kg) * (exercise.per_dumbbell ? 2 : 1);
+        }
+    }
+    return total;
+}
+
+/**
+ * A number of kilograms without decimals, with thousands separated.
+ *
+ * @param kg - The kilograms
+ * @returns For example `4,250 kg`
+ */
+export const formatTotal = (kg: number): string => `${formatCount(kg)} kg`;
+
+/**
+ * A whole number with thousands separated.
+ *
+ * @param value - The number, rounded here
+ * @returns For example `4,250`
+ */
+export const formatCount = (value: number): string => String(Math.round(value)).replace(/\B(?=(\d{3})+$)/g, ",");
+
+/**
+ * How long a workout took, or has been open.
+ *
+ * @param workout - The workout
+ * @param now - The time until which an open workout is counted
+ * @returns Seconds, at least 0
+ */
+export const durationSec = (workout: Pick<WorkoutSummary, "started_at" | "finished_at">, now = new Date()): number => {
+    const end = workout.finished_at ? Date.parse(`${workout.finished_at}Z`) : now.getTime();
+    return Math.max(0, Math.floor((end - Date.parse(`${workout.started_at}Z`)) / 1000));
+};
+
+/**
+ * The local day of a UTC time of the game database.
+ *
+ * @param iso - For example `2026-03-03T23:30:00`
+ * @returns For example `2026-03-04` in Paris
+ */
+export const localDay = (iso: string): string => todayIso(new Date(`${iso}Z`));
+
+/**
  * A UTC time of the game database (ISO without a time zone) as a local day and time.
  *
  * @param iso - For example `2026-03-03T18:05:00`
@@ -111,7 +171,7 @@ export const isSetNumberDone = (item: WorkoutExercise, setNumber: number): boole
 export function formatUtc(iso: string): string {
     const date = new Date(`${iso}Z`);
     const time = [date.getHours(), date.getMinutes()].map((value) => String(value).padStart(2, "0")).join(":");
-    return `${longDate(todayIso(date))}, ${time}`;
+    return `${longDate(localDay(iso))}, ${time}`;
 }
 
 /**

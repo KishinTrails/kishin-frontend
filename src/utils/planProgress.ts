@@ -20,6 +20,9 @@ export const phaseLabel = (phase: string): string => phase.charAt(0) + phase.sli
 /** The choice of a run the watch did not record, in place of an activity id. */
 export const MANUAL_RUN = "manual";
 
+/** The rating of perceived exertion a form starts with; saved as it is when the slider is not moved. */
+export const RPE_START = 5;
+
 /**
  * The word for a rating of perceived exertion.
  *

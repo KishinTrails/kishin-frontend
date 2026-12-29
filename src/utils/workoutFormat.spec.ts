@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
-import type { Exercise, SetResult } from "@/services/workoutService";
+import type { Exercise, SetResult, WorkoutExercise } from "@/services/workoutService";
 import {
-    exerciseDetails, formatCountdown, formatResults, formatSet, formatUtc, formatWeight, isSetDone, parseNumber,
+    durationSec, exerciseDetails, formatCountdown, formatResults, formatSet, formatTotal, formatUtc, formatWeight, isSetDone,
+    parseNumber, totalWeight,
 } from "./workoutFormat";
 
 const exercise = (fields: Partial<Exercise> = {}): Exercise => ({
@@ -48,6 +49,29 @@ describe("workoutFormat", () => {
         expect(isSetDone(exercise(), result({ amount: 10 }))).toBe(false);
         expect(isSetDone(exercise(), result({ amount: 0, weight_kg: 0 }))).toBe(true);
         expect(isSetDone(exercise({ load: "BODYWEIGHT" }), result({ amount: 10 }))).toBe(true);
+    });
+
+    it("adds up the weight lifted, as the API does", () => {
+        const item = (fields: Partial<Exercise>, ...sets: [number | null, number | null][]) => ({
+            exercise: exercise(fields), sets: sets.map(([amount, weight_kg]) => result({ amount, weight_kg })),
+        }) as WorkoutExercise;
+        const exercises = [
+            item({ per_dumbbell: true }, [10, 20], [8, null]),
+            item({ one_sided: true }, [10, 15], [8, 15]),
+            item({ load: "ASSISTED" }, [6, -20]),
+            item({ load: "BODYWEIGHT", measure: "SECONDS" }, [60, null]),
+            item({ measure: "SECONDS" }, [60, 20]),
+        ];
+        expect(totalWeight({ exercises, body_weight_kg: 70 })).toBe(970);
+        expect(totalWeight({ exercises, body_weight_kg: null })).toBe(670);
+        expect([0, 999.6, 12345, 1234567].map(formatTotal)).toEqual(["0 kg", "1,000 kg", "12,345 kg", "1,234,567 kg"]);
+    });
+
+    it("measures a workout, until now while it is open", () => {
+        const started_at = "2026-01-05T18:00:00";
+        expect(durationSec({ started_at, finished_at: "2026-01-05T18:50:30" })).toBe(3030);
+        expect(durationSec({ started_at, finished_at: null }, new Date("2026-01-05T18:01:00Z"))).toBe(60);
+        expect(durationSec({ started_at, finished_at: null }, new Date("2026-01-05T17:59:00Z"))).toBe(0);
     });
 
     it("writes times", () => {

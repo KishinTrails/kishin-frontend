@@ -8,7 +8,7 @@ vi.mock('@/services/workoutService', async (importOriginal) => {
     ...original,
     fetchRoutines: vi.fn(), saveTarget: vi.fn(), fetchWorkouts: vi.fn(), fetchWorkout: vi.fn(), startWorkout: vi.fn(),
     saveSet: vi.fn(), saveNote: vi.fn(), finishWorkout: vi.fn(), deleteWorkout: vi.fn(), fetchExercises: vi.fn(),
-    fetchExerciseHistory: vi.fn(),
+    fetchExerciseHistory: vi.fn(), fetchTotals: vi.fn(),
   };
 });
 vi.mock('@/services/planService', () => ({ fetchPlan: vi.fn() }));
@@ -54,7 +54,7 @@ const item = (id: number, of: Exercise, sets: WorkoutSet[]): WorkoutExercise => 
 
 const summary = (fields: Partial<WorkoutSummary> = {}): WorkoutSummary => ({
   id: 1, routine_name: 'Example Upper Body', training_id: null, started_at: '2026-01-05T18:00:00', finished_at: null,
-  sets_done: 0, set_count: 4, ...fields,
+  sets_done: 0, set_count: 4, total_weight_kg: 0, ...fields,
 });
 
 /** A press of one set, a row of one set on each side, and assisted pull-ups of one set. */
@@ -165,6 +165,22 @@ describe('WorkoutPage with an open workout', () => {
     expect(wrapper.find('.rest-bar').exists()).toBe(false);
   });
 
+  it('counts the elapsed time and the weight lifted', async () => {
+    vi.useFakeTimers({ now: new Date('2026-01-05T19:02:05Z'), toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      const wrapper = await open(WorkoutPage);
+      const values = () => wrapper.findAll('.session-stats dd').map((value) => value.text());
+      expect(values()).toEqual(['1:02:05', '0 kg']);
+      await type(wrapper, 'Set 1, repetitions', '10');
+      await type(wrapper, 'Set 1, weight in kg', '20');
+      vi.advanceTimersByTime(3000);
+      await flushPromises();
+      expect(values()).toEqual(['1:02:08', '400 kg']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('enters the target with one tap, and rests after the second side only', async () => {
     const wrapper = await open(WorkoutPage);
     const buttons = wrapper.findAll('.exercise-card')[1]!.findAll('.as-target');
@@ -223,13 +239,26 @@ describe('WorkoutPage with an open workout', () => {
     await wrapper.find('.begin-finish').trigger('click');
     await flushPromises();
     expect(wrapper.find('.finish').text()).toContain('1 set is not entered');
-    expect(wrapper.find('.confirm-finish').attributes('disabled')).toBeDefined();
     await wrapper.find('input[type=range]').setValue('7');
     await wrapper.find('.confirm-finish').trigger('click');
     await flushPromises();
     expect(mocked.finishWorkout).toHaveBeenCalledWith(1, 7);
     expect(notify).toHaveBeenCalledWith('Workout finished, 1 target raised.');
     expect(push).toHaveBeenCalledWith('/workout/history/1');
+  });
+
+  it.each([[true, 5], [false, null]])('finishes without moving the slider (RPE asked: %s)', async (asks_rpe, sent) => {
+    const started = workout({ asks_rpe });
+    started.exercises[0]!.sets[0] = set(11, 1, { amount: 10, weight_kg: 20 });
+    mocked.fetchWorkout.mockResolvedValue(started);
+    mocked.finishWorkout.mockResolvedValue({ workout: workout(), targets_raised: 0 });
+    const wrapper = await open(WorkoutPage);
+    await wrapper.find('.begin-finish').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.confirm-finish').attributes('disabled')).toBeUndefined();
+    await wrapper.find('.confirm-finish').trigger('click');
+    await flushPromises();
+    expect(mocked.finishWorkout).toHaveBeenCalledWith(1, sent);
   });
 
   it('does not finish while a number is not sent', async () => {
@@ -258,31 +287,93 @@ describe('WorkoutPage with an open workout', () => {
 
 describe('workout history', () => {
   const session = (day: number, volume: number) => ({
-    workout_id: day, started_at: `2026-01-0${day}T12:00:00`, volume, best_weight_kg: 20, note: null, sets: [],
+    workout_id: day, started_at: `2026-01-0${day}T12:00:00`, volume, one_rep_max_kg: volume / 8, best_weight_kg: 20, note: null, sets: [],
+  });
+  const tiles = (wrapper: VueWrapper, selector: string) =>
+    wrapper.findAll(`${selector} > div`).map((tile) => tile.findAll('dt, dd').map((part) => part.text()));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-01-14T12:00:00Z'), toFake: ['Date'] });
+    mocked.fetchTotals.mockResolvedValue([
+      { workout_id: 1, started_at: '2026-01-05T12:00:00', total_weight_kg: 1500 },
+      { workout_id: 2, started_at: '2026-01-07T12:00:00', total_weight_kg: 1200 },
+      { workout_id: 3, started_at: '2026-01-13T12:00:00', total_weight_kg: 2000 },
+    ]);
+    mocked.fetchWorkouts.mockResolvedValue([]);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('charts the weight per week and shows the best workout and week', async () => {
+    mocked.fetchExercises.mockResolvedValue([]);
+    const wrapper = await open(WorkoutHistoryPage);
+    const bars = wrapper.findAll('.bar-chart rect title').map((title) => title.text());
+    expect(bars).toHaveLength(52);
+    expect(bars.slice(-3)).toEqual(['29 Dec: 0', '5 Jan: 2,700', '12 Jan: 2,000']);
+    expect(tiles(wrapper, '.records')).toEqual([
+      ['Best workout', '2,000 kg', 'Tue 13 Jan 2026'],
+      ['Best week of the year', '2,700 kg', 'Week of 5 Jan'],
+      ['All workouts', '4,700 kg', '3 finished'],
+    ]);
+  });
+
+  it('draws assistance below zero after one workout, without a body weight', async () => {
+    const pullUp = exercise(3, 'Example Pull-up', { load: 'ASSISTED' });
+    mocked.fetchExercises.mockResolvedValue([pullUp]);
+    mocked.fetchExerciseHistory.mockResolvedValue({
+      exercise: pullUp, sessions: [{ ...session(5, 0), volume: null, one_rep_max_kg: null, best_weight_kg: -20 }],
+    });
+    const wrapper = await open(WorkoutHistoryPage);
+    expect(wrapper.find('.charts').text()).toContain('needs a body weight from Withings');
+    expect(wrapper.findAll('.charts h2').map((title) => title.text())).toEqual(['Least assistance per week']);
+    const bars = wrapper.findAll('.charts rect');
+    expect(bars).toHaveLength(1);
+    expect(bars[0]!.text()).toBe('5 Jan: −20 kg');
+    expect(Number(bars[0]!.attributes('height'))).toBeGreaterThan(0);
+  });
+
+  it('shows repetitions only for a bodyweight exercise', async () => {
+    const pushUp = exercise(4, 'Example Push-up', { load: 'BODYWEIGHT' });
+    mocked.fetchExercises.mockResolvedValue([pushUp]);
+    mocked.fetchExerciseHistory.mockResolvedValue({
+      exercise: pushUp, sessions: [5, 7].map((day) => ({ ...session(day, 30), one_rep_max_kg: null, best_weight_kg: null })),
+    });
+    const wrapper = await open(WorkoutHistoryPage);
+    expect(tiles(wrapper, '.exercise-records')).toEqual([['Most repetitions in a workout', '30', 'Mon 5 Jan 2026']]);
+    expect(wrapper.find('.charts h2').text()).toBe('Repetitions per week');
+    expect(wrapper.findAll('.line-chart')).toHaveLength(0);
   });
 
   it('shows the finished workouts and the charts of an exercise', async () => {
-    mocked.fetchWorkouts.mockResolvedValue([summary({ id: 2 }), summary({ id: 1, finished_at: '2026-01-05T19:00:00', sets_done: 3 })]);
+    mocked.fetchWorkouts.mockResolvedValue([summary({ id: 2 }), summary({ id: 1, finished_at: '2026-01-05T19:00:00', sets_done: 3, total_weight_kg: 1500 })]);
     mocked.fetchExercises.mockResolvedValue([exercise(1, 'Example Press')]);
     mocked.fetchExerciseHistory.mockResolvedValue({ exercise: exercise(1, 'Example Press'), sessions: [session(5, 200), session(7, 225)] });
     const wrapper = await open(WorkoutHistoryPage);
     const rows = wrapper.findAll('ol li');
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.text()).toContain('3/4 sets');
+    expect(rows[0]!.text()).toContain('1:00:00 · 1,500 kg · 3/4 sets');
+    expect(tiles(wrapper, '.exercise-records')).toEqual([
+      ['Best 1RM (estimated)', '28.1 kg', 'Wed 7 Jan 2026'],
+      ['Most volume in a workout', '225 kg', 'Wed 7 Jan 2026'],
+      ['Heaviest weight', '20 kg', 'Mon 5 Jan 2026'],
+    ]);
+    expect(wrapper.find('.charts .bar-chart h2').text()).toBe('Volume per week (kg)');
     expect(wrapper.findAll('.line-chart h2').map((title) => title.text())).toEqual([
-      'Volume per workout (repetitions × kg)', 'Heaviest weight per workout',
+      'Estimated 1RM per workout', 'Heaviest weight per workout',
     ]);
   });
 
   it('shows one workout with its targets and results', async () => {
     Object.assign(route, { name: 'WorkoutDetail', params: { id: '1' } });
-    const done = workout({ finished_at: '2026-01-05T18:50:00' });
+    const done = workout({ finished_at: '2026-01-05T18:50:00', total_weight_kg: 405 });
     done.exercises[0]!.sets[0] = set(11, 1, { amount: 9, weight_kg: 22.5 });
     done.exercises[0]!.note = 'Example note';
     mocked.fetchWorkout.mockResolvedValue(done);
     const wrapper = await open(WorkoutDetailPage);
     expect(mocked.fetchWorkout).toHaveBeenCalledWith(1);
-    expect(wrapper.text()).toContain('50 min');
+    expect(wrapper.text()).toContain('50:00');
+    expect(wrapper.text()).toContain('405 kg');
     expect(wrapper.find('tbody tr').findAll('td').map((cell) => cell.text())).toEqual(['1', '10 × 20 kg', '9 × 22.5 kg']);
     expect(wrapper.find('.note').text()).toContain('Example note');
   });
