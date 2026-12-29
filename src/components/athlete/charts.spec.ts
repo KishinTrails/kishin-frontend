@@ -100,7 +100,7 @@ describe('HrZones and LapTable', () => {
       props: { zones: [{ zone: 1, hr: 100, time_sec: 300 }, { zone: 2, hr: 120, time_sec: 900 }] },
     });
     const bars = wrapper.findAll('.bar');
-    expect(bars[0]!.attributes('style')).toContain('width: 25.0%');
+    expect(bars[0]!.attributes('style')).toContain('width: 25%');
     expect(wrapper.text()).toContain('≥ 120 bpm');
   });
 
