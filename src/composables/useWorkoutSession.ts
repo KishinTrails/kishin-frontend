@@ -25,6 +25,7 @@ import {
     fetchWorkout,
     fetchWorkouts,
     finishWorkout,
+    replaceExercise,
     startWorkout,
     WorkoutApiError,
     type Workout,
@@ -46,8 +47,10 @@ export interface WorkoutSession {
     save: (field: EntryField, id: number, value: EntryValue) => Promise<void>;
     /** Add a set to an exercise of the workout. Needs the network: the server gives the set its id. */
     addSet: (workoutExerciseId: number) => Promise<void>;
-    /** Send what is left, then finish; returns the finished workout and the number of raised targets. */
-    finish: (rpe: number | null) => Promise<{ workout: Workout; targets_raised: number }>;
+    /** Send what is left, then put another exercise in the place of one of the workout. Needs the network. */
+    replace: (workoutExerciseId: number, exerciseId: number) => Promise<void>;
+    /** Send what is left, then finish; returns the finished workout and the number of changed targets. */
+    finish: (rpe: number | null) => Promise<{ workout: Workout; targets_changed: number }>;
     /** Delete the open workout with its numbers. */
     remove: () => Promise<void>;
 }
@@ -114,10 +117,21 @@ export function useWorkoutSession(): WorkoutSession {
         show(open);
     };
 
-    const finish = async (rpe: number | null): Promise<{ workout: Workout; targets_raised: number }> => {
-        const open = workout.value!;
+    /** Sends the waiting changes, and throws when some cannot be sent now. */
+    const sendAll = async (): Promise<void> => {
         await sync();
         if (pending.value) throw new TypeError("Some numbers are not sent yet.");
+    };
+
+    const replace = async (workoutExerciseId: number, exerciseId: number): Promise<void> => {
+        // A number removed on the device has to be removed on the server first, or it refuses.
+        await sendAll();
+        show(applyPending(await replaceExercise(workoutExerciseId, exerciseId)));
+    };
+
+    const finish = async (rpe: number | null): Promise<{ workout: Workout; targets_changed: number }> => {
+        const open = workout.value!;
+        await sendAll();
         const finished = await finishWorkout(open.id, rpe);
         close();
         return finished;
@@ -138,5 +152,5 @@ export function useWorkoutSession(): WorkoutSession {
         clearInterval(interval);
     });
 
-    return { workout, pending, load, start, save, addSet, finish, remove };
+    return { workout, pending, load, start, save, addSet, replace, finish, remove };
 }

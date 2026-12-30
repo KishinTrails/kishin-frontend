@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 vi.mock("./authService", () => ({ getToken: vi.fn(() => "mock-token"), handleUnauthorized: vi.fn() }));
 
 import {
-    addSet, deleteWorkout, fetchExerciseHistory, fetchWorkouts, finishWorkout, saveNote, saveSet, saveTarget, startWorkout,
+    addSet, deleteWorkout, fetchExerciseHistory, fetchWorkouts, fetchReplacements, finishWorkout, replaceExercise, saveNote, saveSet, saveTarget, startWorkout,
     WorkoutApiError, workoutErrorText,
 } from "./workoutService";
 
@@ -27,6 +27,8 @@ describe("workoutService", () => {
         await saveTarget(9, 10, -20);
         await fetchExerciseHistory(2);
         await addSet(6);
+        await fetchReplacements(6);
+        await replaceExercise(6, 4);
         const calls = mockFetch.mock.calls.map(([url, init]) => [init.method, url.slice(BASE.length), init.body && JSON.parse(init.body)]);
         expect(calls).toEqual([
             ["GET", "?limit=1&offset=0", undefined],
@@ -38,6 +40,8 @@ describe("workoutService", () => {
             ["PATCH", "/routines/sets/9", { target_amount: 10, target_weight_kg: -20 }],
             ["GET", "/exercises/2/history", undefined],
             ["POST", "/sets", { workout_exercise_id: 6 }],
+            ["GET", "/replacements/6", undefined],
+            ["POST", "/replacements/6", { exercise_id: 4 }],
         ]);
         expect(mockFetch.mock.calls[0]![1].headers.Authorization).toBe("Bearer mock-token");
     });

@@ -1,6 +1,6 @@
 /**
  * workoutService.ts — Requests to the `/workout` routes: routines and their targets, workouts and
- * the numbers of their sets, and the history of an exercise.
+ * the numbers of their sets, the exercises that can replace another one, and the history of an exercise.
  * Does not own: authentication (see `authService.ts`), numbers waiting for the network (see
  * `workoutQueue.ts`), routine creation (`kishin routine import` on the server), or formatting.
  */
@@ -58,10 +58,31 @@ export interface WorkoutExercise {
     exercise: Exercise;
     rest_sec: number;
     note: string | null;
+    /** The routine's exercise it was chosen instead of, or null. */
+    replaces: string | null;
+    /** Whether the open workout has an exercise to put in its place, whatever numbers are entered. */
+    can_replace: boolean;
     sets: WorkoutSet[];
     last_date: string | null;
     last_note: string | null;
     last_sets: SetResult[];
+}
+
+/** An exercise that can take the place of another one, with the targets it would have. */
+export interface Alternative {
+    exercise: Exercise;
+    rest_sec: number;
+    sets: { target_amount: number; target_weight_kg: number | null }[];
+    /** The last finished workout with a result for it, or null. */
+    last_date: string | null;
+    /** True for the routine's own exercise, after a replacement. */
+    original: boolean;
+}
+
+/** What can replace an exercise, and the muscles its group targets. */
+export interface Replacements {
+    muscles: string[];
+    alternatives: Alternative[];
 }
 
 /** One workout in a list. Times are UTC, without a time zone; `finished_at` is null while it is open. */
@@ -239,6 +260,26 @@ export const addSet = (workoutExerciseId: number): Promise<WorkoutSet[]> =>
     request("/sets", "POST", { workout_exercise_id: workoutExerciseId });
 
 /**
+ * Fetch the exercises that can replace one of the open workout.
+ *
+ * @param workoutExerciseId - The exercise of the workout
+ * @returns The other exercises of its group that are not in the workout
+ */
+export const fetchReplacements = (workoutExerciseId: number): Promise<Replacements> =>
+    request(`/replacements/${workoutExerciseId}`);
+
+/**
+ * Put another exercise in the place of one of the open workout. The routine stays as it is.
+ *
+ * @param workoutExerciseId - The exercise of the workout
+ * @param exerciseId - The exercise to do instead
+ * @returns The workout, with new sets for that place
+ * @throws WorkoutApiError 409 when a number of the exercise is entered
+ */
+export const replaceExercise = (workoutExerciseId: number, exerciseId: number): Promise<Workout> =>
+    request(`/replacements/${workoutExerciseId}`, "POST", { exercise_id: exerciseId });
+
+/**
  * Save the note of one exercise of a workout.
  *
  * @param workoutExerciseId - The exercise of the workout
@@ -249,17 +290,17 @@ export const saveNote = async (workoutExerciseId: number, note: string): Promise
 };
 
 /**
- * Finish a workout: raises the routine's targets and completes the plan training.
+ * Finish a workout: makes its results the next targets and completes the plan training.
  *
  * @param id - The workout
  * @param rpe - The RPE (1–10), when it completes a training
- * @returns The finished workout and how many targets were raised
+ * @returns The finished workout and how many targets changed
  */
-export const finishWorkout = (id: number, rpe: number | null): Promise<{ workout: Workout; targets_raised: number }> =>
+export const finishWorkout = (id: number, rpe: number | null): Promise<{ workout: Workout; targets_changed: number }> =>
     request(`/${id}/finish`, "POST", { rpe });
 
 /**
- * Delete a workout. Targets it raised and the training it completed stay.
+ * Delete a workout. Targets it changed and the training it completed stay.
  *
  * @param id - The workout
  */

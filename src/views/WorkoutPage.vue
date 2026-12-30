@@ -47,6 +47,7 @@
         :busy="busy"
         @save="(field, id, value) => onSave(item, field, id, value)"
         @add-set="onAddSet(item)"
+        @replace="(exerciseId) => onReplace(item, exerciseId)"
       />
 
       <section class="card finish">
@@ -287,6 +288,17 @@ const onAddSet = (item: WorkoutExercise): Promise<void> => run(async () => {
 });
 
 /**
+ * Puts another exercise in the place of one.
+ *
+ * @param item - The exercise
+ * @param exerciseId - The exercise to do instead
+ */
+const onReplace = (item: WorkoutExercise, exerciseId: number): Promise<void> => run(async () => {
+  await session.replace(item.id, exerciseId);
+  updateRest();
+});
+
+/**
  * Stores a number, a skip or a note. When a number completes a set on every side, the rest starts,
  * except after the last set of the workout. Skipping a set starts no rest.
  *
@@ -323,11 +335,11 @@ const onBeginFinish = (): Promise<void> => run(async () => {
 
 /** Finishes the workout and shows it in the history. */
 const onFinish = (): Promise<void> => run(async () => {
-  const { workout: finished, targets_raised: raised } = await session.finish(workout.value!.asks_rpe ? rpe.value : null);
+  const { workout: finished, targets_changed: changed } = await session.finish(workout.value!.asks_rpe ? rpe.value : null);
   finishing.value = false;
   skip();
-  const targets = raised === 1 ? '1 target raised' : `${raised} targets raised`;
-  void notify(raised ? `Workout finished, ${targets}.` : 'Workout finished.');
+  const targets = changed === 1 ? '1 target updated' : `${changed} targets updated`;
+  void notify(changed ? `Workout finished, ${targets}.` : 'Workout finished.');
   await router.push(`/workout/history/${finished.id}`);
 });
 

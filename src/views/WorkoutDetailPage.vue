@@ -34,6 +34,12 @@
       >
         <h2>{{ item.exercise.name }}</h2>
         <p
+          v-if="item.replaces"
+          class="muted replaces"
+        >
+          instead of {{ item.replaces }}
+        </p>
+        <p
           v-if="exerciseDetails(item.exercise)"
           class="muted"
         >
@@ -76,7 +82,7 @@
 
       <section class="card">
         <p v-if="deleting">
-          Delete this workout? The targets it raised and the training it completed stay as they are.
+          Delete this workout? The targets it changed and the training it completed stay as they are.
         </p>
         <div class="form-buttons">
           <button

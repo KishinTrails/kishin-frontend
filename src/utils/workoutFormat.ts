@@ -193,6 +193,23 @@ export function formatUtc(iso: string): string {
 }
 
 /**
+ * The local day and month of a UTC time of the game database.
+ *
+ * @param iso - For example `2026-03-03T18:05:00`
+ * @returns For example `3 Mar`
+ */
+export const formatDayMonth = (iso: string): string => formatUtc(iso).split(" ").slice(1, 3).join(" ");
+
+/**
+ * Whether a number of an exercise is entered, which prevents replacing it.
+ *
+ * @param item - The exercise of the workout
+ * @returns True when a set has an amount or a weight
+ */
+export const hasNumbers = (item: WorkoutExercise): boolean =>
+    item.sets.some((set) => set.amount !== null || set.weight_kg !== null);
+
+/**
  * Minutes and seconds of a countdown.
  *
  * @param seconds - Whole seconds

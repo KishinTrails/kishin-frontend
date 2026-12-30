@@ -8,7 +8,7 @@ vi.mock('@/services/workoutService', async (importOriginal) => {
     ...original,
     fetchRoutines: vi.fn(), saveTarget: vi.fn(), fetchWorkouts: vi.fn(), fetchWorkout: vi.fn(), startWorkout: vi.fn(),
     saveSet: vi.fn(), addSet: vi.fn(), saveNote: vi.fn(), finishWorkout: vi.fn(), deleteWorkout: vi.fn(), fetchExercises: vi.fn(),
-    fetchExerciseHistory: vi.fn(), fetchTotals: vi.fn(),
+    fetchExerciseHistory: vi.fn(), fetchTotals: vi.fn(), fetchReplacements: vi.fn(), replaceExercise: vi.fn(),
   };
 });
 vi.mock('@/services/planService', () => ({ fetchPlan: vi.fn() }));
@@ -49,7 +49,7 @@ const set = (id: number, set_number: number, fields: Partial<WorkoutSet> = {}): 
 });
 
 const item = (id: number, of: Exercise, sets: WorkoutSet[]): WorkoutExercise => ({
-  id, position: id, exercise: of, rest_sec: 90, note: null, sets, last_date: null, last_note: null, last_sets: [],
+  id, position: id, exercise: of, rest_sec: 90, note: null, replaces: null, can_replace: false, sets, last_date: null, last_note: null, last_sets: [],
 });
 
 const summary = (fields: Partial<WorkoutSummary> = {}): WorkoutSummary => ({
@@ -251,6 +251,83 @@ describe('WorkoutPage with an open workout', () => {
     expect(notify).toHaveBeenCalledWith('The server cannot be reached.', 'error');
   });
 
+  describe('replacing an exercise', () => {
+    const machine = exercise(9, 'Example Machine Press');
+
+    beforeEach(() => {
+      const before = workout();
+      before.exercises[0]!.can_replace = true;
+      const after = workout();
+      after.exercises[0] = { ...item(1, machine, [set(19, 1, { target_amount: 12, target_weight_kg: 40 })]), can_replace: true, replaces: 'Example Press' };
+      mocked.fetchWorkout.mockImplementation(async () => structuredClone(before));
+      mocked.replaceExercise.mockImplementation(async () => structuredClone(after));
+      mocked.fetchReplacements.mockResolvedValue({
+        muscles: ['chest', 'triceps'],
+        alternatives: [
+          { exercise: machine, rest_sec: 75, sets: [{ target_amount: 12, target_weight_kg: 40 }], last_date: '2026-01-02T18:00:00', original: false },
+          { exercise: exercise(8, 'Example Push-up', { load: 'BODYWEIGHT' }), rest_sec: 60, sets: [{ target_amount: 15, target_weight_kg: null }], last_date: null, original: false },
+        ],
+      });
+    });
+
+    it('lists the group and puts the chosen exercise in its place', async () => {
+      const wrapper = await open(WorkoutPage);
+      expect(wrapper.findAll('.replace-exercise')).toHaveLength(1);
+      await wrapper.find('.replace-exercise').trigger('click');
+      await flushPromises();
+      expect(mocked.fetchReplacements).toHaveBeenCalledWith(1);
+      expect(wrapper.find('.replace .intro').text()).toBe('Replace Example Press in this workout (chest, triceps):');
+      const choices = wrapper.findAll('.alternative');
+      expect(choices.map((choice) => choice.find('strong').text())).toEqual(['Example Machine Press', 'Example Push-up']);
+      expect(choices[0]!.text()).toContain('12 × 40 kg');
+      expect(choices[0]!.text()).toContain('last done 2 Jan');
+      expect(choices[1]!.text()).toContain('never done');
+      await choices[0]!.trigger('click');
+      await flushPromises();
+      expect(mocked.replaceExercise).toHaveBeenCalledWith(1, 9);
+      const card = wrapper.findAll('.exercise-card')[0]!;
+      expect(card.find('h2').text()).toBe('Example Machine Press');
+      expect(card.find('.replaces').text()).toBe('instead of Example Press');
+      expect(card.find('.replace').exists()).toBe(false);
+    });
+
+    it('is offered only while no number is entered', async () => {
+      const wrapper = await open(WorkoutPage);
+      await wrapper.find('.replace-exercise').trigger('click');
+      await type(wrapper, 'Set 1, repetitions', '9');
+      expect(wrapper.find('.replace').exists()).toBe(false);
+      expect(wrapper.find('.replace-exercise').exists()).toBe(false);
+      await type(wrapper, 'Set 1, repetitions', '');
+      expect(wrapper.find('.replace-exercise').exists()).toBe(true);
+    });
+
+    it('keeps the exercise when it is cancelled or a change is not sent', async () => {
+      const wrapper = await open(WorkoutPage);
+      await wrapper.find('.replace-exercise').trigger('click');
+      await flushPromises();
+      await wrapper.find('.cancel-replace').trigger('click');
+      expect(wrapper.find('.replace').exists()).toBe(false);
+
+      mocked.saveSet.mockRejectedValue(new TypeError('Failed to fetch'));
+      await wrapper.findAll('.exercise-card')[1]!.find('.as-target').trigger('click');
+      await flushPromises();
+      await wrapper.find('.replace-exercise').trigger('click');
+      await flushPromises();
+      await wrapper.find('.alternative').trigger('click');
+      await flushPromises();
+      expect(mocked.replaceExercise).not.toHaveBeenCalled();
+      expect(notify).toHaveBeenCalledWith('The server cannot be reached.', 'error');
+    });
+
+    it('says why the list cannot be read', async () => {
+      mocked.fetchReplacements.mockRejectedValue(new TypeError('Failed to fetch'));
+      const wrapper = await open(WorkoutPage);
+      await wrapper.find('.replace-exercise').trigger('click');
+      await flushPromises();
+      expect(wrapper.find('.replace .error').text()).toBe('The server cannot be reached.');
+    });
+  });
+
   it('stores assistance as a negative weight and shows the total', async () => {
     const wrapper = await open(WorkoutPage);
     const card = wrapper.findAll('.exercise-card')[2]!;
@@ -292,7 +369,7 @@ describe('WorkoutPage with an open workout', () => {
       asks_rpe: true, exercises: [item(1, exercise(1, 'Example Press'), [set(11, 1, { amount: 10, weight_kg: 20 }), set(12, 2)])],
       set_count: 2,
     }));
-    mocked.finishWorkout.mockResolvedValue({ workout: workout({ id: 1 }), targets_raised: 1 });
+    mocked.finishWorkout.mockResolvedValue({ workout: workout({ id: 1 }), targets_changed: 1 });
     const wrapper = await open(WorkoutPage);
     await wrapper.find('.begin-finish').trigger('click');
     await flushPromises();
@@ -301,7 +378,7 @@ describe('WorkoutPage with an open workout', () => {
     await wrapper.find('.confirm-finish').trigger('click');
     await flushPromises();
     expect(mocked.finishWorkout).toHaveBeenCalledWith(1, 7);
-    expect(notify).toHaveBeenCalledWith('Workout finished, 1 target raised.');
+    expect(notify).toHaveBeenCalledWith('Workout finished, 1 target updated.');
     expect(push).toHaveBeenCalledWith('/workout/history/1');
   });
 
@@ -309,7 +386,7 @@ describe('WorkoutPage with an open workout', () => {
     const started = workout({ asks_rpe });
     started.exercises[0]!.sets[0] = set(11, 1, { amount: 10, weight_kg: 20 });
     mocked.fetchWorkout.mockResolvedValue(started);
-    mocked.finishWorkout.mockResolvedValue({ workout: workout(), targets_raised: 0 });
+    mocked.finishWorkout.mockResolvedValue({ workout: workout(), targets_changed: 0 });
     const wrapper = await open(WorkoutPage);
     await wrapper.find('.begin-finish').trigger('click');
     await flushPromises();
@@ -427,6 +504,7 @@ describe('workout history', () => {
     const done = workout({ finished_at: '2026-01-05T18:50:00', total_weight_kg: 405 });
     done.exercises[0]!.sets[0] = set(11, 1, { amount: 9, weight_kg: 22.5 });
     done.exercises[0]!.note = 'Example note';
+    done.exercises[0]!.replaces = 'Example Machine Press';
     done.exercises[1]!.sets[0] = set(21, 1, { side: 'LEFT', skipped: true });
     mocked.fetchWorkout.mockResolvedValue(done);
     const wrapper = await open(WorkoutDetailPage);
@@ -435,6 +513,7 @@ describe('workout history', () => {
     expect(wrapper.text()).toContain('405 kg');
     expect(wrapper.find('tbody tr').findAll('td').map((cell) => cell.text())).toEqual(['1', '10 × 20 kg', '9 × 22.5 kg']);
     expect(wrapper.find('.note').text()).toContain('Example note');
+    expect(wrapper.findAll('.replaces').map((line) => line.text())).toEqual(['instead of Example Machine Press']);
     expect(wrapper.findAll('tbody tr')[1]!.text()).toContain('Skipped');
   });
 });
